@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Launcher for PdaNet for Linux."""
+
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+# Make the package importable when run straight from a checkout.
+sys.path.insert(0, str(HERE))
+
+# The tray library may be vendored next to the app by install.sh, because it
+# is not installed everywhere and needs no root.  It is loaded by the tray
+# helper, a child process, so setting the environment here is enough: the
+# child inherits it.  The helper is started with the library not yet loaded,
+# so both variables are read in time.
+_vendor = HERE / "vendor"
+if (_vendor / "girepository-1.0").is_dir():
+    _typelibs = str(_vendor / "girepository-1.0")
+    os.environ["GI_TYPELIB_PATH"] = os.pathsep.join(
+        p for p in (_typelibs, os.environ.get("GI_TYPELIB_PATH", "")) if p
+    )
+    if (_vendor / "lib").is_dir():
+        _libs = str(_vendor / "lib")
+        os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(
+            p for p in (_libs, os.environ.get("LD_LIBRARY_PATH", "")) if p
+        )
+
+from pdanet_linux.app import main  # noqa: E402
+
+if __name__ == "__main__":
+    # Answered before the GTK application starts: GApplication has no
+    # --version unless the program declares one, and a packaged binary is
+    # expected to say what it is from a terminal with no display attached.
+    if "--version" in sys.argv[1:]:
+        from pdanet_linux import __version__
+
+        print(f"pdanet {__version__}")
+        raise SystemExit(0)
+    raise SystemExit(main())

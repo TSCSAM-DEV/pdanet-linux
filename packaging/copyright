@@ -1,0 +1,30 @@
+pdanet-linux 1.0.8
+
+Files in this package are installed under:
+
+  /usr/bin/pdanet                        the program
+  /usr/bin/pdanet-diagnose               the read-only diagnostic
+  /usr/bin/pdanet-ping                   TCP reachability, ping's job
+  /usr/lib/pdanet-linux/                 the Python package and its data
+  /usr/share/applications/               the menu entry
+  /usr/share/icons/hicolor/              the icon at every standard size
+  /usr/share/metainfo/                   the AppStream metadata
+  /usr/share/man/man1/                   these manual pages
+  /usr/share/doc/pdanet-linux/           this file and the licence
+
+The program is MIT licensed. The bundled hev-socks5-tunnel binary is also
+MIT licensed; its copyright line is:
+
+  Copyright (c) 2022 hev
+
+Written by tscsam.
+
+  https://digitkey.online
+  https://t.me/tscsam
+  https://youtube.com/@tscsam
+  https://github.com/TSCSAM-DEV
+
+PdaNet and PdaNet+ are the work of their authors. This package contains no
+code from them: the protocol implementation is an independent
+interoperability effort. The companion PdaNet+ app for Android is required
+on the phone and is obtained from pdanet.co; it is not part of this package.

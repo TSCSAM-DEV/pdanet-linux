@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=PdaNet
+GenericName=USB Tethering
+Comment=Share your phone's internet connection over USB
+Exec=pdanet
+TryExec=pdanet
+Icon=io.github.pdanet_linux
+Terminal=false
+Categories=Network;
+Keywords=tether;usb;android;internet;network;
+StartupNotify=true
+StartupWMClass=io.github.pdanet_linux

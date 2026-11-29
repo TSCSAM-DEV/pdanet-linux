@@ -1,0 +1,21 @@
+#!/bin/sh
+# Remove the network card's connection when the package goes away.
+#
+# The connection is created at runtime and normally deleted when the program
+# disconnects; one left behind after an uninstall would sit there pointing at
+# a card nothing reads.  Only a *tun* connection of exactly this name can be
+# ours -- anything else called "pdanet" belongs to the user, and deleting it
+# would be an unpleasant surprise.
+set -e
+
+case "$1" in
+    remove|purge)
+        if command -v nmcli >/dev/null 2>&1; then
+            if [ "$(nmcli -g connection.type connection show pdanet 2>/dev/null)" = "tun" ]; then
+                nmcli connection delete pdanet >/dev/null 2>&1 || true
+            fi
+        fi
+        ;;
+esac
+
+exit 0

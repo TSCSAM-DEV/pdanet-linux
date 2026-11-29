@@ -1,0 +1,40 @@
+.TH PDANET-DIAGNOSE 1 "2026-11-29" "pdanet-linux 1.0.8" "User Commands"
+.SH NAME
+pdanet-diagnose \- report which layer of the PdaNet link is not working
+.SH SYNOPSIS
+.B pdanet-diagnose
+.RB [ \-\-json ]
+.SH DESCRIPTION
+.B pdanet-diagnose
+answers the complaint "the browser works but the terminal has no internet".
+That sentence has several causes that look identical from the outside, and it
+separates them: the network card may be missing, another route or a VPN's
+policy rule may be winning, name resolution may be returning a fake-IP
+placeholder the phone cannot dial, or TCP may not be leaving the machine at
+all.
+.PP
+It performs only reads and outbound connections. It creates no device, adds no
+route, and changes no setting, so it is safe to run at any time, including
+while connected.
+.PP
+It also explains why
+.B ping
+does not answer over this link: the phone's protocol carries TCP streams and
+nothing else, which makes an unanswered ping the expected behaviour of a
+working tunnel rather than a fault. To measure reachability and latency with a
+tool rather than a guess, use
+.BR pdanet\-ping (1),
+which asks the same question over TCP.
+.SH OPTIONS
+.TP
+.B \-\-json
+Print the collected results as JSON instead of the plain-language report,
+for attaching to a bug report.
+.SH EXIT STATUS
+Zero in all cases. The tool reports on stdout rather than through its exit
+status, because being disconnected is not an error of the tool itself.
+.SH SEE ALSO
+.BR pdanet (1),
+.BR pdanet\-ping (1),
+.BR ip-route (8),
+.BR nmcli (1)

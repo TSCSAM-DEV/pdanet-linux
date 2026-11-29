@@ -1,0 +1,97 @@
+.TH PDANET 1 "2026-11-29" "pdanet-linux 1.0.8" "User Commands"
+.SH NAME
+pdanet \- share an Android phone's internet connection over USB
+.SH SYNOPSIS
+.B pdanet
+.SH DESCRIPTION
+.B pdanet
+opens a window that connects this machine to an Android phone running the
+PdaNet+ app and presents the phone's connection as a network card named
+.IR pdtun0 .
+Because it is a real card, every program uses it without a proxy setting: the
+kernel routes packets into it, and the tunnel process carries them to the
+phone.
+.PP
+The link runs over USB through
+.BR adb (1),
+so USB debugging must be enabled on the phone. The PdaNet+ app must have USB
+tethering switched on, or the desktop must have joined the app's WiFi hotspot;
+otherwise the connection is refused with an explanation.
+.PP
+No administrator password is needed. The card is a NetworkManager connection
+owned by the user who created it, and the tunnel process receives the
+interface as an inherited file descriptor, so it never configures the device
+itself.
+.PP
+Closing the window hides it to the status icon and leaves the tunnel
+running. Right-click that icon and choose
+.B Open PdaNet
+to bring the window back or
+.B Exit
+to stop the program.
+.B Exit
+is also the last item of the window's own menu, and
+.B Ctrl+Q
+does the same. On a desktop with no status icon, closing the window quits
+instead, so the program can never be left running with neither a window nor
+an icon.
+.PP
+The window's menu also has
+.IR "About PdaNet for Linux" ,
+which shows the version and where to find the author: Telegram, YouTube,
+GitHub, and the website.
+.SH OPTIONS
+.B pdanet
+takes no options of its own. It accepts the standard GTK command line options,
+such as
+.B \-\-help
+and
+.BR \-\-version .
+.SH ENVIRONMENT
+.TP
+.B PDANET_ADB
+Path to an
+.B adb
+binary to use instead of the one found on
+.BR PATH .
+.TP
+.B PDANET_APK
+Path to a PdaNet+.apk to install, instead of searching the usual locations.
+.SH FILES
+.TP
+.I ~/.cache/pdanet-linux/tunnel.log
+Output of the tunnel process, useful when reporting a failure.
+.TP
+.I ~/.local/share/pdanet-linux/platform-tools/adb
+Where a downloaded copy of the Android platform-tools is unpacked when no
+system
+.B adb
+is present.
+.SH DIAGNOSTICS
+If the card reports connected but programs behave as if offline, run
+.BR pdanet-diagnose (1).
+It performs reads and outbound connections only and names the layer that is
+failing.
+.PP
+.B ping
+never works over this link: the phone's protocol carries TCP streams and
+nothing else, so an unanswered ping is not a symptom. Use
+.BR pdanet\-ping (1)
+to measure reachability and latency over TCP instead.
+.SH AUTHOR
+Written by tscsam.
+.PP
+.nf
+https://digitkey.online
+https://t.me/tscsam
+https://youtube.com/@tscsam
+https://github.com/TSCSAM-DEV
+.fi
+.PP
+The phone must run the companion PdaNet+ app for Android, which is obtained
+from pdanet.co. It is a separate product and is not part of this package.
+.SH SEE ALSO
+.BR pdanet-diagnose (1),
+.BR pdanet\-ping (1),
+.BR adb (1),
+.BR nmcli (1)

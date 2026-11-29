@@ -1,0 +1,10 @@
+# Build output
+dist/
+*.deb
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Local runtime state
+.pytest_cache/

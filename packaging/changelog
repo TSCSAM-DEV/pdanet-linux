@@ -1,0 +1,267 @@
+pdanet-linux (1.0.8) unstable; urgency=medium
+
+  * Fixed: the program cut a connection that was working.  In one session on
+    the desktop it did so five times, each after three monitor passes that
+    reported the link unhealthy, while its own log showed the tunnel opening
+    3 to 42 new connections during those same passes.  The health probe asks
+    the phone to connect to one fixed address in the internet; when the
+    carrier refuses or delays that one address, the probe fails although the
+    link is alive.  Every stream the phone opens, every byte it sends and
+    every stream it closes arrives as a frame, so a frame in the last eight
+    seconds is now taken as the phone answering, and the probe is sent only
+    when the phone has been silent.  A phone that really goes away is still
+    noticed at once, because the link's own socket closing is what reports it.
+  * Fixed: every name that the desktop's resolver answered with a fake-IP
+    placeholder printed a traceback in the terminal, left the client without
+    a reply, and was not counted.  On a desktop that runs a fake-IP proxy
+    that was three times a minute.  The error is caught where the others of
+    its kind already were, the failure is counted, and the client is told
+    that the host is unreachable, which a browser does not retry at once.
+  * The tray icon follows the light and dark theme.  The host recolours an
+    icon only whose name ends in "-symbolic"; the previous icon was a plain
+    dark drawing under a name without that ending, so it was listed and then
+    drawn in its own colour, invisible on a dark panel.  The icon is now a
+    symbolic one, and the old files are removed on upgrade.
+  * Installs on Ubuntu 22.04 and later.  The program used four things that
+    22.04's GTK 4.6 and libadwaita 1.1 do not have, and the first of them
+    stopped its window from being built there.  Each now has an older
+    equivalent that is used only where the newer one is missing; on 24.04
+    and 26.04 nothing changes.  The dependency floors are what 22.04 has, so
+    on every release apt installs that release's own packages.
+  * The bundled hev-socks5-tunnel is rebuilt with Ubuntu 22.04's own
+    toolchain and asks for glibc 2.34 at most; 1.0.7's asked for 2.38, which
+    22.04 does not have.  It is the upstream 2.20.0 tag plus one change,
+    kept as tools/hev-tun-fd-from-env.patch and built by
+    tools/build_tunnel.sh, so it can be rebuilt; the source 1.0.7's binary
+    was made from had been lost.
+
+pdanet-linux (1.0.7) unstable; urgency=medium
+
+  * Fixed: the connection was cut about three seconds after it was made, and
+    carried no traffic while it lasted.  1.0.6 started the tunnel through a
+    launcher that asks the kernel to end the tunnel when its parent exits.
+    On Linux "parent" there means the thread that created the process, and
+    the program created the tunnel from a worker thread that ends as soon as
+    the connection is up -- so the tunnel died the moment the connection was
+    made, and three seconds later the monitor found it gone.  It happened on
+    every connect; the tunnel's own log held one line per attempt.
+  * The tunnel is now started from a thread of its own that stays alive for
+    as long as the tunnel does, so the kernel's signal is bound to something
+    that lives as long as the program.  The tunnel still dies with the
+    program, under SIGKILL, SIGTERM and SIGHUP alike.
+  * How it was found: a diagnostic build wrote every decision on the connect
+    path to a file.  On the desktop where 1.0.6 failed it showed the tunnel
+    alive when routing was applied and dead at the monitor's first pass, four
+    times in a row.  Reproduced off that desktop only once the test started
+    the tunnel through the program's own class from a worker thread that
+    lived for a while and then ended, as the real one does; a worker that
+    ends at once does not trigger it, because the signal is not armed yet.
+  * The connection report stays in the program but is off.  It is turned on
+    with PDANET_REPORT=1 in the environment and writes to
+    ~/.cache/pdanet-linux/connect.log.
+
+ -- tscsam <pdanet-linux@localhost>  Sat, 28 Nov 2026 21:30:00 +0000
+
+pdanet-linux (1.0.6+diag) unstable; urgency=medium
+
+  * A diagnostic build.  It reports every decision the program takes on the
+    way to a connection, and every reason it has for ending one, to
+    ~/.cache/pdanet-linux/connect.log -- one line each, with the time and the
+    values the decision was computed from.  The tunnel's own log only says
+    what the tunnel saw: on a desktop where the connection was cut three
+    seconds after it was made, five times, it held one line per attempt.
+  * The program behaves exactly as 1.0.6.  The report is written beside the
+    program's work, never instead of it: it cannot raise, it waits for
+    nothing that is not already bounded, and every test of the connection
+    passes with it in place.
+  * Not for keeping.  It exists so that one connection made on the desktop
+    where 1.0.6 fails can be read afterwards.
+
+ -- tscsam <pdanet-linux@localhost>  Sat, 28 Nov 2026 09:15:00 +0000
+
+pdanet-linux (1.0.6) unstable; urgency=medium
+
+  * The program no longer leaves a tunnel behind.  Three things now see to
+    that, each covering what the others cannot.
+  * The tunnel dies with the program.  It is started through a small
+    launcher that asks the kernel to signal it when the program that started
+    it exits, so it is ended even by a kill the program cannot react to, a
+    crash, or the session ending.  Measured: started the old way, a tunnel
+    outlived a program killed with SIGKILL, SIGTERM, SIGHUP or SIGQUIT every
+    time.
+  * At every start the program looks, in the background, for a tunnel an
+    earlier run left behind and closes it.  This covers what the first
+    measure cannot: a tunnel left by a version before this change, and the
+    pkexec/sudo path, where the kernel clears that signal.
+  * No second tunnel is ever started.  Before a tunnel is started, any of
+    the program's tunnels still running is closed first.
+  * A tunnel counts as left behind only when its parent is gone.  One whose
+    parent is alive is in use and is never touched, whichever process does
+    the looking.
+  * Why this matters: a leftover tunnel keeps a handle on the network card
+    and, once the relay it served has gone, spends a whole CPU core on its
+    dead connections.  It carries no traffic, so nothing was lost -- it was
+    only in the way, and hot.
+  * The tray has an icon of its own: a phone with the signal leaving it, in
+    one colour, made for the height of a panel.  It is installed into the
+    hicolor theme's status directory and the tray is given its name.  The
+    tray had been given a path to a file, which the tray host does not
+    understand, and had been falling back to the system's generic globe.
+
+ -- tscsam <pdanet-linux@localhost>  Sat, 28 Nov 2026 06:50:00 +0000
+
+pdanet-linux (1.0.5) unstable; urgency=medium
+
+  * The close button now really does hide the window to the tray.  In 1.0.4
+    it ended the program, because no icon ever reached the desktop's tray:
+    the tray library the package depended on, AyatanaAppIndicatorGlib,
+    reports itself connected and the tray host never hears of it.  Measured
+    on GNOME: an indicator made with it is never listed, while one made with
+    AyatanaAppIndicator3 is listed at once.
+  * The icon is therefore now shown by AyatanaAppIndicator3, which runs in a
+    helper process of its own: that library is bound to GTK3 and the program
+    is GTK4, and the two cannot be loaded into one process.  The program
+    starts the helper, tells it the link state, and is told by it whether an
+    icon is on a tray.  Only that report lets the window hide; with no tray
+    the close button still ends the program, and a window already hidden
+    comes back by itself if the tray goes away.
+  * The package depends on gir1.2-ayatanaappindicator3-0.1 instead of
+    gir1.2-ayatanaappindicatorglib-2.0.  The old dependency has since been
+    removed from the Ubuntu archive, so a package that names it can no
+    longer be installed at all.
+  * The author's cards moved from the main window into the About window, and
+    GitHub was added: Telegram, YouTube, GitHub, and the website.
+  * The About window is built by hand now.  The ready-made one always shows
+    eight pages and lets a program add to them but never take any away, so
+    there was no way to remove its Details and Credits pages while keeping
+    it; a window of our own shows the program, its author and the licence,
+    and nothing else.
+  * "Refresh devices" is gone from the window's menu.  The Device row has a
+    refresh button, so the menu item said the same thing twice.
+
+ -- tscsam <pdanet-linux@localhost>  Fri, 27 Nov 2026 23:40:00 +0000
+
+pdanet-linux (1.0.4) unstable; urgency=medium
+
+  * The window's menu has an Exit item, last in the menu after a separator.
+    Until now the close button only hid the window while a tray icon kept
+    the program reachable, and the one way to stop the program was the tray
+    menu or Ctrl+Q, so a user who never opened the tray menu had no visible
+    way to quit.  The item, the tray's Exit and Ctrl+Q all end the program
+    the same way: the tunnel is closed and the card's routes are removed.
+  * The tray menu has two items instead of three: Open PdaNet, and Exit.
+    Connect / Disconnect is gone from it; that choice belongs in the window,
+    where the state that explains it is on screen next to the button.
+  * The close button now asks, every time, whether a tray host is on the
+    session bus, and hides the window only when one is.  Before, the mere
+    presence of the tray library counted as a tray, so on a desktop that has
+    the library but no host the window would hide behind an icon nobody
+    could see.  There the close button ends the program instead.
+  * The tray icon's state is no longer lost at start-up.  The link state was
+    pushed to the icon only if the tray already reported itself ready,
+    which it is not in the moment it is built, so the first state was
+    dropped.  It is now pushed unconditionally and the tray keeps it.
+  * The tray icon has a title and a tooltip, which it had neither of.
+  * gir1.2-ayatanaappindicatorglib-2.0 is a dependency, not a
+    recommendation.  As a recommendation, "apt autoremove" took it away with
+    the other recommendations every time the package was removed, and the
+    next install then had no tray: the close button ended the program
+    instead of hiding it.  It is small: 21 kB for the typelib package and
+    70 kB for the library it pulls in.
+
+ -- tscsam <pdanet-linux@localhost>  Wed, 25 Nov 2026 14:30:00 +0000
+
+pdanet-linux (1.0.3) unstable; urgency=medium
+
+  * The window now credits its author.  A "Developer" group at the bottom of
+    the details area lists the author's Telegram, YouTube, and website, each
+    row with its own circular avatar and a click that opens the link in the
+    default browser.  Each site carries its own colour and mark rather than
+    three identical chain glyphs, so the rows are told apart without reading
+    them.
+  * The program no longer points at pdanet.co.  The About window's website,
+    the AppStream homepage, and the package's Homepage field all named the
+    companion Android app's site, which is a different product; they now name
+    the author's site.  The window is this program's own.
+  * That the companion app is required is stated where it belongs -- the
+    release description: the AppStream description, the package description,
+    the changelog, and the README now say that the phone must run the PdaNet+
+    app for Android, that it is obtained from pdanet.co, and that it is not
+    part of this package.  A person reading about the program before
+    installing learns this; a person using the program is not sent away.
+  * The maintainer field and the copyright file name the author instead of
+    the placeholder "PdaNet for Linux contributors".
+  * The AppStream release list now carries 1.0.1, 1.0.2, and 1.0.3; it had
+    stopped at 1.0.0.
+
+ -- tscsam <pdanet-linux@localhost>  Wed, 25 Nov 2026 10:40:00 +0000
+
+pdanet-linux (1.0.2) unstable; urgency=medium
+
+  * The network card now installs four /2 routes instead of two /1 routes.
+    The /1 design did not survive an OpenVPN tunnel using
+    "redirect-gateway def1": OpenVPN adds 0.0.0.0/1 and 128.0.0.0/1 at
+    metric 0, so a card installing the same two prefixes at any higher
+    metric lost every lookup and carried nothing.  Measured in a namespace
+    with an OpenVPN-style def1 pair at metric 0 in place: the card's /1 pair
+    at metric 1 never won a single probe.  Four /2 routes are longer than a
+    /1 and are still not prefix-length-0, so they are neither beaten by
+    def1 nor hidden by WireGuard's "suppress_prefixlength 0"; measured in
+    the same namespace, the quarters at metric 50 won every probe with the
+    def1 pair present, and still won once WireGuard's policy rules were
+    added.  This is what a real machine running OpenVPN exposed.
+  * New pdanet-ping: reachability and latency measured over TCP, which is
+    the only transport this link carries.  It reports a round-trip time in
+    ping's shape, counts a refused connection as a reply (the host answered,
+    which a timeout does not prove), refuses a fake-IP answer instead of
+    probing something the phone cannot dial, and exits non-zero when nothing
+    answers.  It needs neither the daemon nor the package, so it works when
+    the card is down -- which is when it is reached for.
+  * pdanet-diagnose now points at pdanet-ping in its explanation of why ping
+    cannot work, and says explicitly that no routing change can make ICMP
+    answer, because the protocol has no ICMP channel at all.
+  * Corrected the route-conflict message: it named the /1 routes, which no
+    longer exist.
+
+ -- PdaNet for Linux contributors <pdanet-linux@localhost>  Tue, 24 Nov 2026 21:10:00 +0000
+
+pdanet-linux (1.0.1) unstable; urgency=medium
+
+  * The network card now installs two /1 routes instead of a default route.
+    This is the change that makes the card carry the desktop's traffic while
+    WireGuard or WARP is connected.  Those VPNs add
+    "from all lookup main suppress_prefixlength 0", which hides exactly the
+    prefix-length-0 route -- the default -- so a default route into the card
+    was skipped no matter its metric.  A /1 route is not a default route and
+    is not suppressed, and prefix length is compared before metric, so the
+    pair wins even against a metric-0 default.  Measured in a namespace, both
+    probe destinations went through the card with the VPN's rules in place.
+    Previously the program could only report the conflict and ask the user to
+    disconnect the VPN.
+  * A metric-0 default route no longer refuses the connection.  That rule
+    assumed a default route was the only way to win; with the /1 pair it is
+    not, and the refusal blocked connecting on every machine running
+    WireGuard for no reason.
+  * Report a network card that is not carrying traffic the moment routing is
+    applied, instead of three seconds later.  The window used to say
+    "Connected" while the card carried nothing, which is the exact symptom
+    that costs hours to diagnose.
+  * Notice a network card that disappears underneath the tunnel -- after a
+    NetworkManager restart or a manual connection removal -- and report it as
+    a connection problem instead of keeping the window on "Connected" over a
+    card that no longer exists.
+  * pdanet-diagnose: distinguish the tunnel's own mapped-DNS placeholder
+    (198.18.x.x while the card owns the route, which is correct and dialable)
+    from a foreign fake-IP proxy's answer (the same range, but not dialable).
+    The tool used to warn about both.
+  * Document why ping cannot work and what to test instead.  The phone's
+    protocol carries TCP streams only, so an unanswered ping is the expected
+    behaviour of a working tunnel, not a fault.
+
+ -- PdaNet for Linux contributors <pdanet-linux@localhost>  Tue, 24 Nov 2026 08:20:00 +0000
+
+pdanet-linux (1.0.0) unstable; urgency=medium
+
+  * Initial release.
+
+ -- PdaNet for Linux contributors <pdanet-linux@localhost>  Sun, 22 Nov 2026 12:00:00 +0000

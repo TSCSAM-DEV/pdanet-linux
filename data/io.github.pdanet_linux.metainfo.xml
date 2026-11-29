@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.pdanet_linux</id>
+  <name>PdaNet</name>
+  <summary>Share your phone's internet connection over USB</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>
+      PdaNet connects your Linux desktop to an Android phone, giving you
+      internet access over the USB cable without needing root on either side.
+    </p>
+    <p>
+      The connection travels through adb port forwarding to the phone's local
+      service, which speaks SOCKS5. PdaNet presents the result as a real
+      network card named pdtun0, so every program uses it without a proxy
+      setting.
+    </p>
+    <p>
+      Requirements: this is the desktop half of the pair. The phone must run
+      the companion PdaNet+ app for Android, which is distributed from
+      pdanet.co and is not part of this package. USB tethering must be
+      switched on inside that app, or the desktop must have joined the
+      hotspot it creates. Closing the window hides it to the status icon and
+      leaves the connection running; choose Exit from the tray menu, from
+      the window's own menu, or press Ctrl+Q to stop the program.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.pdanet_linux.desktop</launchable>
+  <url type="homepage">https://digitkey.online</url>
+  <url type="contact">https://t.me/tscsam</url>
+  <url type="vcs-browser">https://github.com/TSCSAM-DEV</url>
+  <developer id="io.github.pdanet_linux">
+    <name>tscsam</name>
+  </developer>
+  <provides>
+    <binary>pdanet</binary>
+  </provides>
+  <releases>
+    <release version="1.0.8" date="2026-11-29">
+      <description>
+        <p>
+          Fixed: the program could cut a connection that was working. It
+          judged the link by asking the phone to reach one fixed address in
+          the internet, and a carrier that refuses or delays that one address
+          made a live link look dead. The phone's own traffic is now taken as
+          proof that it is answering, and that address is asked for only when
+          the phone has been silent.
+        </p>
+        <p>
+          Fixed: names that the desktop resolves to a placeholder address
+          printed an error in the terminal and left the program that asked
+          without an answer. They are answered now.
+        </p>
+        <p>
+          The tray icon follows the light and dark theme. Before, it was
+          drawn in its own dark colour and was invisible on a dark panel.
+        </p>
+        <p>
+          Installs on Ubuntu 22.04 and later. On every release it uses that
+          release's own libraries; on 24.04 and 26.04 nothing changes.
+        </p>
+      </description>
+    </release>
+    <release version="1.0.7" date="2026-11-28">
+      <description>
+        <p>
+          Fixed: the connection was cut about three seconds after it was made
+          and carried no traffic while it lasted. The tunnel is now started
+          from a thread that lives as long as it does, so it is no longer
+          ended the moment the connection is up. It still ends with the
+          program.
+        </p>
+      </description>
+    </release>
+    <release version="1.0.6" date="2026-11-28">
+      <description>
+        <p>
+          The program no longer leaves a tunnel process behind. The tunnel now
+          ends with the program however the program ends, and at every start
+          any tunnel an earlier run left behind is closed.
+        </p>
+        <p>
+          This version also cut the connection about three seconds after it
+          was made; 1.0.7 fixes that.
+        </p>
+        <p>
+          The status icon is one of the program's own now: a phone with the
+          signal leaving it. It had been falling back to a generic globe.
+        </p>
+      </description>
+    </release>
+    <release version="1.0.5" date="2026-11-27">
+      <description>
+        <p>
+          Closing the window now hides it to the status icon as intended. In
+          the previous version no icon reached the status area, so closing
+          the window ended the program instead.
+        </p>
+        <p>
+          The author's links are in the About window now, and GitHub has been
+          added: Telegram, YouTube, GitHub, and the website.
+        </p>
+      </description>
+    </release>
+    <release version="1.0.4" date="2026-11-25">
+      <description>
+        <p>
+          The window's menu now ends with Exit. Closing the window hides it
+          to the status icon and keeps the connection running, and until now
+          the only ways to stop the program were the tray menu and Ctrl+Q.
+        </p>
+        <p>
+          The tray menu is two items: Open PdaNet, and Exit. On a desktop
+          with no status icon the close button ends the program instead of
+          hiding the window, so it can never be left running with no window
+          and no icon to bring it back.
+        </p>
+      </description>
+    </release>
+    <release version="1.0.3" date="2026-11-25">
+      <description>
+        <p>
+          The author's links are now in the window, under Developer: Telegram,
+          YouTube, and the project's website. This program is a unit of its
+          own, so it no longer sends anyone to the companion app's site.
+        </p>
+        <p>
+          Remember that the desktop program alone is not enough: the phone
+          must run the companion PdaNet+ app for Android, which is obtained
+          from pdanet.co. This package contains no part of it.
+        </p>
+      </description>
+    </release>
+    <release version="1.0.2" date="2026-11-24"/>
+    <release version="1.0.1" date="2026-11-24"/>
+    <release version="1.0.0" date="2026-11-22"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

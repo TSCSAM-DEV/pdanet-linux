@@ -1,0 +1,39 @@
+Package: pdanet-linux
+Architecture: amd64
+Maintainer: tscsam <pdanet-linux@localhost>
+Section: net
+Priority: optional
+Homepage: https://digitkey.online
+Depends: python3 (>= 3.10),
+         python3-gi,
+         gir1.2-gtk-4.0 (>= 4.6),
+         gir1.2-adw-1 (>= 1.1),
+         gir1.2-ayatanaappindicator3-0.1,
+         libc6 (>= 2.34)
+Recommends: adb,
+            network-manager,
+            pkexec
+Description: share an Android phone's internet connection over USB
+ A native GTK4/libadwaita client that carries an Android phone's connection
+ to the Linux desktop over the USB cable and presents it as a real network
+ card, pdtun0, so every program uses it without a proxy setting.
+ .
+ This is the desktop half of the pair. The phone must run the companion
+ PdaNet+ app for Android, which is a separate product distributed from
+ pdanet.co; it is not part of this package, and no code from it is included
+ here.
+ .
+ The link runs through adb port forwarding to the phone's own local service;
+ the desktop only multiplexes streams and moves bytes. No administrator
+ password is needed: the card is a NetworkManager connection owned by the
+ user who created it, and the tunnel process receives the interface as an
+ inherited file descriptor.
+ .
+ The dependencies are named without version floors beyond the oldest release
+ this installs on (Ubuntu 22.04: GTK 4.6, libadwaita 1.1, glibc 2.35), so on
+ every newer release apt installs that release's own packages. The bundled
+ hev-socks5-tunnel is the x86-64 build, made with Ubuntu 22.04's own
+ toolchain so that it runs on glibc 2.34 or newer. Two command line tools
+ are included: pdanet-diagnose reports which layer is failing without
+ changing anything, and pdanet-ping measures reachability over TCP, which
+ is the only transport this link carries.

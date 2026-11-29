@@ -1,0 +1,65 @@
+.TH PDANET-PING 1 "2026-11-29" "pdanet-linux 1.0.8" "User Commands"
+.SH NAME
+pdanet\-ping \- measure reachability over TCP, the only transport PdaNet carries
+.SH SYNOPSIS
+.B pdanet\-ping
+.RI [ options ]
+.I host
+.RI [ port ]
+.SH DESCRIPTION
+.B ping
+cannot work over PdaNet, and no routing change can make it work. The phone's
+protocol carries one IPv4 address and one port per connection and the app on
+the phone answers by opening an ordinary
+.BR java.net.Socket .
+There is no ICMP command, no raw socket, and no path for an echo request to
+return. UDP and ICMP exist only in the app's raw-IP mode, a different protocol
+the client never asks for.
+.PP
+.B pdanet\-ping
+therefore asks the one question the link can answer: it opens a TCP
+connection, times the handshake, and reports the result in the shape
+.B ping
+uses. Each probe opens and closes a connection and sends no payload unless
+.B \-\-http
+is given, which is as close to an echo request as this link allows.
+.PP
+A refused connection is reported as a reply, not a loss, because it proves the
+far end is there. That distinction is the point of the tool: "refused" means
+the host answered, "timeout" means nothing did.
+.PP
+It does not need the daemon and does not import the PdaNet package, so it
+works when the card is down or the package is half-installed -- which is
+exactly when it is reached for.
+.SH OPTIONS
+.TP
+.BI \-c " count"
+Number of probes. Default 4.
+.TP
+.BI \-i " seconds"
+Seconds between probes. Default 1.
+.TP
+.BI \-W " seconds"
+Seconds to wait for each probe. Default 5.
+.TP
+.B \-\-http
+Also send a
+.B HEAD /
+request and require an HTTP reply, which proves the far end is not merely
+accepting connections but serving.
+.TP
+.BI port
+Port to probe. When omitted, 443 is tried first and 80 second; the first port
+that answers is used for the remaining probes.
+.SH EXAMPLES
+.nf
+pdanet\-ping example.com
+pdanet\-ping 1.1.1.1 80
+pdanet\-ping \-c 5 \-\-http example.com
+.fi
+.SH EXIT STATUS
+0 if at least one probe was answered, 1 if none were, 2 for a usage error.
+.SH SEE ALSO
+.BR pdanet (1),
+.BR pdanet\-diagnose (1),
+.BR ping (8)

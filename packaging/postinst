@@ -1,0 +1,25 @@
+#!/bin/sh
+# Refresh the caches that make the new menu entry and icon appear without a
+# logout.
+#
+# Each step is optional: a minimal system may lack a tool, and a post-install
+# script that fails marks the package as broken.  Hence every one is guarded
+# and its failure swallowed -- none of this work is what the package is for.
+#
+# Nothing is byte-compiled here.  The wrappers run Python with -B, so no
+# __pycache__ is ever written into /usr/lib; a cache made by the installing
+# interpreter would be useless to the other Python versions the package
+# supports, and it would be left behind by a purge because dpkg does not
+# track it.
+set -e
+
+if [ "$1" = "configure" ]; then
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+    fi
+fi
+
+exit 0

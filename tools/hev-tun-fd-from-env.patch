@@ -1,0 +1,62 @@
+--- a/src/hev-main.c
++++ b/src/hev-main.c
+@@ -8,6 +8,8 @@
+  */
+ 
+ #include <stdio.h>
++#include <stdlib.h>
++#include <limits.h>
+ #include <signal.h>
+ #include <string.h>
+ 
+@@ -139,6 +141,41 @@
+     hev_socks5_tunnel_stop ();
+ }
+ 
++/*
++ * A tunnel descriptor handed down by the program that started us.
++ *
++ * The library half of this program already takes a descriptor from its
++ * caller (hev_socks5_tunnel_main, tunnel_init); only main() never passed one,
++ * so the executable always opened /dev/net/tun itself and configured the
++ * device, which needs privilege.  PdaNet for Linux has NetworkManager create
++ * the card as a connection owned by the user, attaches to it, and hands the
++ * descriptor down in HEV_TUN_FD, so nothing in the data path runs as root.
++ *
++ * With a descriptor the library skips the MTU, address and link-state steps
++ * (they are done) and does not close the descriptor at the end (it is not
++ * its own) -- that part is upstream's.  An unset or empty variable means
++ * none, and the program behaves exactly as upstream does.
++ */
++static int
++tun_fd_from_env (void)
++{
++    const char *value;
++    char *end;
++    long fd;
++
++    value = getenv ("HEV_TUN_FD");
++    if (value == NULL || value[0] == '\0')
++        return -1;
++
++    fd = strtol (value, &end, 10);
++    if (end == value || *end != '\0' || fd < 0 || fd > INT_MAX) {
++        fprintf (stderr, "HEV_TUN_FD: not a file descriptor: %s\n", value);
++        return -1;
++    }
++
++    return (int) fd;
++}
++
+ int
+ main (int argc, char *argv[])
+ {
+@@ -152,7 +189,7 @@
+     signal (SIGINT, sig_handler);
+     signal (SIGTERM, sig_handler);
+ 
+-    res = hev_socks5_tunnel_main (argv[1], -1);
++    res = hev_socks5_tunnel_main (argv[1], tun_fd_from_env ());
+     if (res < 0)
+         return -2;
+ 
