@@ -42,6 +42,13 @@ PHONE_PORT = os.environ.get("FAKE_PHONE_PORT", "0")
 STATE_FILE = os.environ.get("FAKE_ADB_STATE", "/tmp/fake-adb-forwards.txt")
 args = sys.argv[1:]
 
+# The program aims every command at its own server with a leading transport
+# flag (adb -L tcp:<port> ...).  A real adb accepts that before the command;
+# this stand-in must do the same, or every command arrives mis-parsed.
+FLAGS = ("-L", "-P")
+while args and args[0] in FLAGS:
+    args = args[2:]
+
 def out(text):
     sys.stdout.write(text)
     sys.stdout.flush()

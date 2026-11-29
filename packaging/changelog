@@ -1,3 +1,20 @@
+pdanet-linux (1.0.9) unstable; urgency=medium
+
+  * Fixed: a crash dialog about adb, on the desktop.  The program shared
+    port 5037 with every other adb on the machine, and adb clients kill a
+    server of a different version: this program's bundled 37.0.3 beside the
+    system's 34.0.4 (Debian's, as Android Studio also uses) left two servers
+    fighting over the port, and one of them aborted itself with SIGABRT at
+    23:37 on 2026-11-29 -- the dialog.  The program recovered by itself
+    (the report shows the tunnel restarted 24 s later), and no report of the
+    server fight reaches the user; but it could happen again at any time.
+  * The program now runs its own adb server on port 5038, which nothing
+    else uses, and it uses only its own bundled adb -- never the system's,
+    which is what put two versions on one port.  A system adb in PATH or in
+    /usr/lib/android-sdk is not picked up any more; if the bundled copy is
+    missing it is downloaded, as the installer already did.  Whatever adb
+    version another tool starts is left alone and cannot reach this link.
+
 pdanet-linux (1.0.8) unstable; urgency=medium
 
   * Fixed: the program cut a connection that was working.  In one session on

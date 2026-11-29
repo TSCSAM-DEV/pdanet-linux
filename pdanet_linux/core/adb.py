@@ -41,6 +41,13 @@ PLATFORM_TOOLS_URL = (
 # How long a single adb invocation may take before we give up on it.
 ADB_TIMEOUT = 25
 
+#: The port of this program's own adb server, not the shared 5037.  adb
+#: servers of different versions kill each other on a shared port -- the
+#: measured cause of the 2026-11-29 crash dialog -- so the program runs its
+#: server where nothing else looks.  Every command goes through ``-L`` to
+#: this port, so a server Android Studio starts on 5037 is simply not ours.
+ADB_PORT = 5038
+
 
 class AdbError(RuntimeError):
     """Raised when an adb command fails or adb itself is unusable."""
@@ -113,10 +120,19 @@ class Adb:
             return self._binary
         found = self._locate()
         if found is None:
-            raise AdbError(
-                "adb was not found. Install the Android platform-tools package, "
-                "or let PdaNet download them automatically."
-            )
+            # The program's own copy is missing: fetch it rather than fall
+            # back to the system's adb, which is how two adb versions end up
+            # fighting over port 5037.  The download is the same one the
+            # installer performs.
+            try:
+                return self.download_platform_tools()
+            except AdbError:
+                raise
+            except Exception as exc:  # network down, no space, no permission
+                raise AdbError(
+                    "could not download the adb platform-tools: "
+                    f"{type(exc).__name__}: {exc}"
+                ) from exc
         self._binary = found
         return found
 
@@ -129,7 +145,18 @@ class Adb:
 
     @staticmethod
     def candidate_paths() -> Iterable[Path]:
-        """Places where an adb binary might already live."""
+        """Where the program's own adb is looked for, in order.
+
+        The system's adb is deliberately absent from this list, and that is
+        the whole point.  adb's client refuses to talk to a server of a
+        different version and kills it; two tools whose adb differs from each
+        other's (this program and Android Studio, Debian's platform-tools
+        beside Google's) fight over port 5037, each server killing the other,
+        and one of them dies with SIGABRT -- which Ubuntu reports as a crash
+        of ``adb``, from the user's desktop, at 23:37 on 2026-11-29.  With
+        its own copy the program never competes with whatever else the
+        machine runs.
+        """
         env = os.environ.get("PDANET_ADB")
         if env:
             yield Path(env)
@@ -139,13 +166,6 @@ class Adb:
         # A copy unpacked next to the app during development, which is where
         # the platform-tools bootstrap tends to land when run by hand.
         yield Path.home() / "pdanet-tools" / "platform-tools" / "adb"
-        which = shutil.which("adb")
-        if which:
-            yield Path(which)
-        for prefix in ("/usr/lib/android-sdk/platform-tools",
-                       "/opt/android-sdk/platform-tools",
-                       "/usr/local/platform-tools"):
-            yield Path(prefix) / "adb"
 
     def _locate(self) -> Path | None:
         for path in self.candidate_paths():
@@ -162,7 +182,11 @@ class Adb:
         timeout: int = ADB_TIMEOUT,
         check: bool = True,
     ) -> subprocess.CompletedProcess[str]:
-        cmd = [str(self.binary), *args]
+        # Every command is aimed at this program's own server.  The first
+        # ``-L`` makes adb start that server if it is not already running;
+        # subsequent ones reuse it.  Nothing else points there, so whatever
+        # adb another tool runs stays theirs.
+        cmd = [str(self.binary), "-L", f"tcp:{ADB_PORT}", *args]
         try:
             proc = subprocess.run(
                 cmd,
