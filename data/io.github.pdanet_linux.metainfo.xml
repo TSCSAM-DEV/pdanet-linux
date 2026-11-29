@@ -37,14 +37,15 @@
     <binary>pdanet</binary>
   </provides>
   <releases>
-    <release version="1.0.9" date="2026-11-30">
+    <release version="1.0.10" date="2026-11-30">
       <description>
         <p>
-          Fixed: a crash dialog about adb could appear on the desktop. The
-          program shared port 5037 with every other adb on the machine, and
-          two adb versions kill each other on a shared port. It now runs its
-          own adb server on port 5038, using only its own bundled adb, so
-          whatever adb version another tool starts is left alone.
+          Fixed a regression of 1.0.9: the program could not see the phone,
+          because its adb server ran on a dedicated port and only the first
+          adb server a machine starts can see USB devices. The program uses
+          the shared adb server again, preferring the system's adb binary so
+          that no two adb versions fight over it. The 1.0.8 fix for the adb
+          crash dialog stays fixed by this.
         </p>
       </description>
     </release>

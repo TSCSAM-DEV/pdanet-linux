@@ -41,13 +41,6 @@ PLATFORM_TOOLS_URL = (
 # How long a single adb invocation may take before we give up on it.
 ADB_TIMEOUT = 25
 
-#: The port of this program's own adb server, not the shared 5037.  adb
-#: servers of different versions kill each other on a shared port -- the
-#: measured cause of the 2026-11-29 crash dialog -- so the program runs its
-#: server where nothing else looks.  Every command goes through ``-L`` to
-#: this port, so a server Android Studio starts on 5037 is simply not ours.
-ADB_PORT = 5038
-
 
 class AdbError(RuntimeError):
     """Raised when an adb command fails or adb itself is unusable."""
@@ -120,10 +113,9 @@ class Adb:
             return self._binary
         found = self._locate()
         if found is None:
-            # The program's own copy is missing: fetch it rather than fall
-            # back to the system's adb, which is how two adb versions end up
-            # fighting over port 5037.  The download is the same one the
-            # installer performs.
+            # No adb anywhere -- neither the system's nor a bundled one.
+            # Fetch the platform-tools rather than leave the user stuck; the
+            # download is the same one the installer performs.
             try:
                 return self.download_platform_tools()
             except AdbError:
@@ -145,26 +137,43 @@ class Adb:
 
     @staticmethod
     def candidate_paths() -> Iterable[Path]:
-        """Where the program's own adb is looked for, in order.
+        """Where an adb binary is looked for, in order.
 
-        The system's adb is deliberately absent from this list, and that is
-        the whole point.  adb's client refuses to talk to a server of a
-        different version and kills it; two tools whose adb differs from each
-        other's (this program and Android Studio, Debian's platform-tools
-        beside Google's) fight over port 5037, each server killing the other,
-        and one of them dies with SIGABRT -- which Ubuntu reports as a crash
-        of ``adb``, from the user's desktop, at 23:37 on 2026-11-29.  With
-        its own copy the program never competes with whatever else the
-        machine runs.
+        The system's adb comes first on purpose, and 1.0.9's decision to drop
+        it was reversed for a measured reason: USB device discovery is
+        **exclusive**.  The adb server that comes up first takes the phone's
+        USB interface, and a second server on a different port -- the
+        dedicated-port design of 1.0.9 -- sees *no devices at all*; tried
+        twice on the desktop while a real phone was attached, 2026-11-30:
+
+            server on 5038:  List of devices attached   (empty)
+            server on 5037:  4e52aeaf   device
+
+        So the program must use the server that already owns the phone.  But
+        adb clients kill a server of a different version, which is what made
+        two adb versions on port 5037 fight and abort (the crash dialog of
+        2026-11-29 23:37, bundled 37.0.3 against Debian's 34.0.4).  The
+        resolution of the two together: use the *shared* server, and prefer
+        the *system's* adb binary for it -- the same binary every other tool
+        on the machine runs, so nobody's client finds a version mismatch and
+        kills anybody's server.  The bundled copy is the fallback for
+        machines with no adb at all.
         """
         env = os.environ.get("PDANET_ADB")
         if env:
             yield Path(env)
+        which = shutil.which("adb")
+        if which:
+            yield Path(which)
+        for prefix in ("/usr/lib/android-sdk/platform-tools",
+                       "/opt/android-sdk/platform-tools",
+                       "/usr/local/platform-tools"):
+            yield Path(prefix) / "adb"
+        # The bundled copy: the installer's, the package's, and a copy
+        # unpacked next to the app during development.
         here = Path(__file__).resolve().parent.parent.parent
         yield here / "tools" / "platform-tools" / "adb"
         yield Path.home() / ".local" / "share" / "pdanet-linux" / "platform-tools" / "adb"
-        # A copy unpacked next to the app during development, which is where
-        # the platform-tools bootstrap tends to land when run by hand.
         yield Path.home() / "pdanet-tools" / "platform-tools" / "adb"
 
     def _locate(self) -> Path | None:
@@ -182,11 +191,11 @@ class Adb:
         timeout: int = ADB_TIMEOUT,
         check: bool = True,
     ) -> subprocess.CompletedProcess[str]:
-        # Every command is aimed at this program's own server.  The first
-        # ``-L`` makes adb start that server if it is not already running;
-        # subsequent ones reuse it.  Nothing else points there, so whatever
-        # adb another tool runs stays theirs.
-        cmd = [str(self.binary), "-L", f"tcp:{ADB_PORT}", *args]
+        # No dedicated port: USB discovery is exclusive, so the server that
+        # already owns the phone is the one on adb's standard port, and this
+        # program must be a client of it (see candidate_paths for the full
+        # measurement and the reasoning).
+        cmd = [str(self.binary), *args]
         try:
             proc = subprocess.run(
                 cmd,

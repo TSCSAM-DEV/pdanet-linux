@@ -1,3 +1,22 @@
+pdanet-linux (1.0.10) unstable; urgency=high
+
+  * Fixed a regression of 1.0.9: the program could not see the phone at
+    all.  1.0.9 gave the program its own adb server on a dedicated port,
+    but USB device discovery is exclusive: the server that comes up first
+    owns the phone's USB interface, and a second server on another port
+    sees no devices.  Measured twice on the desktop with the phone
+    attached: the dedicated server listed nothing while the shared one
+    listed it.  The dedicated-port idea is gone; the program is a client
+    of the shared server on adb's standard port again.
+  * The version fight that 1.0.9 tried to fix is solved the other way:
+    the program now prefers the SYSTEM's adb binary -- the same one every
+    other tool on the machine runs -- so no client finds a version
+    mismatch and kills a server.  The bundled copy is the fallback for
+    machines with no adb at all, and is still downloaded when nothing is
+    found.  1.0.8's crash dialog (two adb versions killing each other on
+    port 5037) stays fixed by this: with one shared binary there is only
+    one server and nobody fights over it.
+
 pdanet-linux (1.0.9) unstable; urgency=medium
 
   * Fixed: a crash dialog about adb, on the desktop.  The program shared
