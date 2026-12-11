@@ -257,11 +257,15 @@ def tray_icon_checks() -> None:
     if os.path.isfile(scalable):
         with open(scalable, encoding="utf-8") as handle:
             drawing = handle.read()
-        # A symbolic icon is recoloured by the theme; it holds no fixed colour
-        # the theme could not replace, and it draws in one colour only.
-        check("the drawing uses the symbolic foreground colour", "#2e2e2e" in drawing)
-        check("the drawing uses one colour only",
-              drawing.count("#") == 1, f"{drawing.count('#')} '#' in the SVG")
+        # The drawing must carry both symbolic colours: one for a host that
+        # recolours it, and a second so it is still visible on a host that
+        # does not -- measured, this desktop's panel does not, and a
+        # single-colour icon was invisible on a dark bar.
+        check("the drawing carries the symbolic foreground colour",
+              "#2e2e2e" in drawing)
+        check("the drawing also carries the second symbolic colour",
+              "#bebebe" in drawing,
+              "without it the icon vanishes on a panel that does not recolour")
         check("the drawing is not a fixed-colour picture like the 1.0.6 one",
               "stroke=\"#2e2e2e\"" in drawing)
     # The tray icon is one SVG and nothing else.  A raster copy at the same

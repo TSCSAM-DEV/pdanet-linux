@@ -37,6 +37,20 @@
     <binary>pdanet</binary>
   </provides>
   <releases>
+    <release version="1.0.14" date="2026-12-11">
+      <description>
+        <p>
+          The status icon now reads on a dark panel and on a light one, with
+          no theme detection and no second icon file. Measured on the desktop,
+          the panel does not recolour a symbolic icon, so the single-colour
+          drawing of 1.0.13 stayed dark on a dark bar. Every stroke is now
+          drawn twice: a wide light pass under a narrower dark one, so the
+          light edge shows on a dark bar and the dark core on a light one.
+          Both are colours a symbolic icon may use, so a panel that does
+          recolour still works.
+        </p>
+      </description>
+    </release>
     <release version="1.0.13" date="2026-12-11">
       <description>
         <p>

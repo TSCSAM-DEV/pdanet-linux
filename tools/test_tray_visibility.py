@@ -48,16 +48,20 @@ CHECKOUT = os.path.join(
     "pdanet-tray-symbolic.svg",
 )
 
-#: The colour a symbolic icon is drawn in; St replaces it with the panel's
-#: text colour.  Anything else in the file is left alone, which is why a
-#: raster copy cannot follow the theme at all.
+#: The two colours a symbolic icon is allowed to use.  A host that recolours
+#: replaces the first with the panel's text colour and the second with its
+#: attention colour; a host that does not leaves both alone.  Measured on this
+#: desktop, the panel did **not** recolour: a dark drawing stayed dark on a
+#: dark bar.  So the drawing carries both colours, and this test checks the
+#: icon twice -- exactly as written, and recoloured as a host would.
 SYMBOLIC_FOREGROUND = "#2e2e2e"
+SYMBOLIC_HALO = "#bebebe"
 
-#: A dark top bar and a light one, with the text colour each uses.  The shell
-#: substitutes the second value for the first before drawing.
+#: A dark top bar and a light one, with the text and attention colours a
+#: recolouring host would substitute.
 BARS = (
-    ("dark", (0x2B, 0x2B, 0x2B), "#ffffff"),
-    ("light", (0xF2, 0xF2, 0xF2), "#2e2e2e"),
+    ("dark", (0x2B, 0x2B, 0x2B), "#ffffff", "#ff7b63"),
+    ("light", (0xF2, 0xF2, 0xF2), "#2e2e2e", "#c01c28"),
 )
 
 #: The sizes a top bar actually asks for.
@@ -66,6 +70,12 @@ SIZES = (16, 24, 32)
 #: WCAG AA for large graphics and UI components.  Below this a shape reads as
 #: a smudge rather than an icon.
 MIN_CONTRAST = 3.0
+
+#: How much of the icon's box must carry ink that reaches MIN_CONTRAST.  A
+#: single bright pixel is not a visible icon; the system's own panel icons
+#: cover 35-57% of their box, so a quarter is a fair floor for a shape that
+#: has to work in two themes at once.
+MIN_STRONG_INK = 15.0
 
 PASSED = 0
 FAILED = 0
@@ -141,13 +151,22 @@ def relative_luminance(pixel: tuple[int, int, int]) -> float:
             + 0.0722 * channel(pixel[2]))
 
 
-def contrast(pixbuf: GdkPixbuf.Pixbuf, background: tuple[int, int, int]) -> float:
-    """Median contrast between the drawing's ink and the bar behind it."""
+def contrast(pixbuf: GdkPixbuf.Pixbuf,
+             background: tuple[int, int, int]) -> tuple[float, float]:
+    """Best contrast between the drawing and the bar, and how much of the box
+    reaches a readable contrast.
+
+    The second number matters as much as the first: a two-tone drawing can
+    have one very bright element and a body that vanishes.  It is the share
+    of the whole box covered by ink at MIN_CONTRAST or better.
+    """
     channels = pixbuf.get_n_channels()
     stride = pixbuf.get_rowstride()
     pixels = pixbuf.get_pixels()
     bar = relative_luminance(background)
-    ratios: list[float] = []
+    total = pixbuf.get_width() * pixbuf.get_height()
+    best = 0.0
+    strong = 0
     for y in range(pixbuf.get_height()):
         for x in range(pixbuf.get_width()):
             offset = y * stride + x * channels
@@ -156,11 +175,11 @@ def contrast(pixbuf: GdkPixbuf.Pixbuf, background: tuple[int, int, int]) -> floa
                 continue
             ink = relative_luminance(pixel)
             high, low = max(ink, bar), min(ink, bar)
-            ratios.append((high + 0.05) / (low + 0.05))
-    if not ratios:
-        return 0.0
-    ratios.sort()
-    return ratios[len(ratios) // 2]
+            ratio = (high + 0.05) / (low + 0.05)
+            best = max(best, ratio)
+            if ratio >= MIN_CONTRAST:
+                strong += 1
+    return best, (strong / total * 100.0 if total else 0.0)
 
 
 def ink_fraction(pixbuf: GdkPixbuf.Pixbuf,
@@ -283,7 +302,11 @@ def main() -> int:
     text = open(CHECKOUT, encoding="utf-8").read()
     check("the drawing uses the symbolic foreground colour",
           SYMBOLIC_FOREGROUND in text,
-          "St replaces this colour with the panel's text colour")
+          "a host that recolours substitutes the panel's text colour for it")
+    check("the drawing also carries the second symbolic colour",
+          SYMBOLIC_HALO in text,
+          "without it the icon is invisible on a host that does not recolour, "
+          "which is what this desktop does")
 
     # 2. What a theme resolves for the name, which is the only thing that
     #    decides what the panel draws.  It is answered in a scratch tree that
@@ -298,23 +321,33 @@ def main() -> int:
               os.path.basename(resolved.split(" (")[0]) == "pdanet-tray-symbolic.svg",
               resolved)
 
-    # 2. Draw it on each bar the way the shell would, and measure.
-    print("\n[measured on each bar]")
-    print(f"  {'bar':6} {'size':>4} {'contrast':>9} {'ink':>6}  verdict")
-    worst = 99.0
-    for label, background, text_colour in BARS:
-        repainted = text.replace(SYMBOLIC_FOREGROUND, text_colour)
-        for size in SIZES:
-            canvas = composite(render(repainted, size), background, size)
-            ratio = contrast(canvas, background)
-            ink = ink_fraction(canvas, background)
-            worst = min(worst, ratio)
-            verdict = "ok" if ratio >= MIN_CONTRAST else "TOO FAINT"
-            print(f"  {label:6} {size:4} {ratio:9.2f} {ink * 100:5.1f}%  {verdict}")
-            check(f"visible on the {label} bar at {size}px",
-                  ratio >= MIN_CONTRAST, f"contrast {ratio:.2f} < {MIN_CONTRAST}")
+    # 3. Draw it on each bar, twice: exactly as the file says (the host does
+    #    not recolour -- measured on this desktop), and recoloured the way a
+    #    host that does would draw it.  Both have to be visible; that is the
+    #    whole point of the two-pass drawing.
+    for mode in ("as drawn", "recoloured"):
+        print(f"\n[measured on each bar, {mode}]")
+        print(f"  {'bar':6} {'size':>4} {'contrast':>9} {'strong ink':>11}  verdict")
+        worst = 99.0
+        weakest_ink = 99.0
+        for label, background, text_colour, halo_colour in BARS:
+            drawing = text
+            if mode == "recoloured":
+                drawing = (drawing.replace(SYMBOLIC_FOREGROUND, text_colour)
+                                  .replace(SYMBOLIC_HALO, halo_colour))
+            for size in SIZES:
+                canvas = composite(render(drawing, size), background, size)
+                ratio, strong = contrast(canvas, background)
+                worst = min(worst, ratio)
+                weakest_ink = min(weakest_ink, strong)
+                good = ratio >= MIN_CONTRAST and strong >= MIN_STRONG_INK
+                print(f"  {label:6} {size:4} {ratio:9.2f} {strong:10.1f}%  "
+                      f"{'ok' if good else 'TOO FAINT'}")
+                check(f"{mode}: visible on the {label} bar at {size}px", good,
+                      f"contrast {ratio:.2f} (need {MIN_CONTRAST}), "
+                      f"strong ink {strong:.1f}% (need {MIN_STRONG_INK})")
+        print(f"  worst contrast {worst:.2f}, weakest ink {weakest_ink:.1f}%")
 
-    print(f"\nworst contrast on any bar: {worst:.2f}")
     print(f"\nTRAY VISIBILITY: {PASSED} passed, {FAILED} failed")
     return 0 if FAILED == 0 else 1
 

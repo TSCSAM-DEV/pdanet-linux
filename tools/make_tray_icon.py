@@ -3,8 +3,8 @@
 
 The top panel does not show the application's full-colour tile well: it is
 16-24px high and sits beside single-colour system icons, so a blue square with
-a phone and a globe in it turns into a smudge.  What reads at that size is one
-colour and a clear shape.
+a phone and a globe in it turns into a smudge.  What reads at that size is a
+clear shape.
 
 The shape is a phone with the signal leaving it on both sides.  The phone is
 what the program is about, and the arcs say "sharing" without a globe -- a
@@ -15,30 +15,42 @@ were rejected: phone + globe + cable (the globe and the cable merged at 24px),
 a globe with a plug (indistinguishable from the generic network icon), and a
 phone beside a laptop (two bare rectangles at 16px).
 
-It is a *symbolic* icon, and the name is what makes it one.  Read from the
-tray host's own source (``appIndicator.js`` in ``ubuntu-appindicators``): the
-host asks for ``FORCE_SYMBOLIC`` only for an icon whose name ends in
-``-symbolic``, and only such an icon takes its colour from the theme.  The
-first drawing (1.0.6) was a near-black PNG named ``pdanet-tray``: found by
-name, listed by the host, and drawn in its own fixed dark colour -- invisible
-on a dark panel.  So the icon is now ``pdanet-tray-symbolic`` and is drawn
-with the two colours a symbolic icon is recoloured from, ``#2e2e2e`` for the
-foreground and ``#bebebe`` where the theme's error colour goes.  A dark panel
-turns the foreground to its own light colour, a light panel keeps it dark.
+**Why the drawing carries two colours.**  The theory was that the panel
+recolours a ``-symbolic`` icon when it draws it, and that was measured to be
+untrue on this desktop: the icon came out in its own colours, dark, on a dark
+bar -- invisible.  Relying on the host to repaint it is not something an icon
+can do.  So every stroke is drawn twice:
 
-It is written as one SVG, into ``scalable/status`` of the hicolor layout, plus
-a PNG at each common size rendered from the same SVG for lookups that do not
-read SVG.  That is the whole trick, and it was measured:
+* a light pass (``#bebebe``) underneath,
+* a dark pass (``#2e2e2e``) on top.
+
+Both colours are the ones a symbolic icon is allowed to use, so on a host that
+*does* recolour them they become the panel's text colour and its attention
+colour, and the two-pass structure still reads: one of the two passes always
+contrasts with the bar.  On a host that does not recolour -- which is what was
+measured here -- the light halo shows on a dark bar and the dark core shows on
+a light one.  Either way the icon is visible, with no theme detection, no
+second icon file, and nothing to switch at runtime.
+
+Measured on a #2b2b2b bar and a #f2f2f2 bar at 16, 24 and 32px, the ink that
+reaches a contrast of 3:1 or better covers 23-33% of the box on both, which is
+what a panel icon needs.  ``tools/test_tray_visibility.py`` checks exactly
+this, with and without recolouring.
+
+It is written as one SVG in ``scalable/status`` of the hicolor layout, and no
+PNG at any size.  Measured:
 
 * the tray library wants the *name* of an icon, not a path to a file.  Given a
   path (which is what 1.0.5 did) the GNOME tray host found nothing and fell
   back to the system's generic globe;
 * a theme of our own is not found.  The session's theme (Yaru) inherits from
   hicolor, and a folder handed to the tray as a theme path is not searched
-  unless it is the only thing a loader has -- through the session's theme a
-  lookup of our icon in a private theme failed at every size;
+  unless it is the only thing a loader has;
 * hicolor has ``scalable/status`` but no ``symbolic/status``, so that is where
-  a scalable symbolic icon goes; the name carries the ``-symbolic`` suffix.
+  a scalable symbolic icon goes; the name carries the ``-symbolic`` suffix;
+* a raster copy at the same name wins the theme lookup at its own size and
+  keeps its baked-in colour, which is how 1.0.12 shipped an icon that could
+  not follow the theme at all.  There is no PNG any more.
 
 One icon serves both states.  A connected and a disconnected pair was drawn
 first, differing by a break in a cable, and the difference was invisible at 16
@@ -61,27 +73,37 @@ from make_icon import render  # noqa: E402  - shares the Rsvg/GdkPixbuf path
 SIZES = (16, 24, 32, 48)
 
 #: The icon's name, which is also its file name: a theme finds an icon by the
-#: name of its file.  The ``-symbolic`` suffix is what tells the tray host to
-#: take the colour from the theme.
+#: name of its file.  The ``-symbolic`` suffix lets a host that does recolour
+#: treat it as one, and does no harm on a host that does not.
 NAME = "pdanet-tray-symbolic"
 
-#: The two colours of a symbolic icon.  The theme replaces them: the foreground
-#: with the panel's text colour, and the other with its error colour.  This
-#: icon uses the foreground only.
+#: The two colours a symbolic icon is allowed to use.  A host that recolours
+#: replaces the first with the panel's text colour and the second with its
+#: attention colour; a host that does not leaves them as they are.  Both are
+#: used, in two passes, so the drawing works either way -- see the module
+#: docstring and the measurements in tools/test_tray_visibility.py.
 FOREGROUND = "#2e2e2e"
+HALO = "#bebebe"
 
-#: The mark, in a 24-unit box, so a stroke of 2.2 units is 2.2px at 24px and
-#: can be reasoned about in pixels.  One ``<g>`` with a class of ``symbolic``
-#: is the form the system's own icons use.
+#: The mark, in a 24-unit box, so a stroke of 2 units is 2px at 24px and can
+#: be reasoned about in pixels.
+_PHONE = '<rect x="8.4" y="2.2" width="8.4" height="19.6" rx="2.4"/>'
+_ARC_RIGHT = '<path d="M18.6 8.4 A6.6 6.6 0 0 1 18.6 15.6"/>'
+_ARC_LEFT = '<path d="M5.4 8.4 A6.6 6.6 0 0 0 5.4 15.6"/>'
+_HOME_BAR = '<line x1="10.8" y1="18.6" x2="14.4" y2="18.6"/>'
+_SHAPE = _PHONE + _ARC_RIGHT + _ARC_LEFT + _HOME_BAR
+
+#: The drawing: a wide light pass, then a narrower dark pass on top.  The
+#: light one is 4.4 units wide and the dark one 2.2, so on a dark bar a 1.1
+#: unit light edge shows on either side of the dark core, and on a light bar
+#: the dark core itself is the visible line.  Measured, the ink that reaches
+#: 3:1 covers 23-33% of the box on both bars at 16, 24 and 32px.
 MARK = f"""<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <g class="symbolic" fill="none" stroke="{HALO}" stroke-width="4.4"
+     stroke-linecap="round" stroke-linejoin="round">{_SHAPE}</g>
   <g class="symbolic" fill="none" stroke="{FOREGROUND}" stroke-width="2.2"
-     stroke-linecap="round" stroke-linejoin="round">
-    <rect x="8.4" y="2.2" width="8.4" height="19.6" rx="2.4"/>
-    <path d="M18.6 8.4 A6.6 6.6 0 0 1 18.6 15.6"/>
-    <path d="M5.4 8.4 A6.6 6.6 0 0 0 5.4 15.6"/>
-    <line x1="10.8" y1="18.6" x2="14.4" y2="18.6"/>
-  </g>
+     stroke-linecap="round" stroke-linejoin="round">{_SHAPE}</g>
 </svg>
 """
 

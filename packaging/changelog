@@ -1,3 +1,24 @@
+pdanet-linux (1.0.14) unstable; urgency=medium
+
+  * The status icon is now readable on a dark panel and on a light one, with
+    no theme detection and no second icon file.  Measured on the desktop:
+    the panel does NOT recolour a symbolic icon.  1.0.13 assumed it did and
+    shipped a single-colour drawing, so the icon came out #2e2e2e on a
+    #2b2b2b bar -- a contrast of 1.04 and 0% of the box at a readable
+    contrast, which is what the user reported.  Every stroke is now drawn
+    twice, a wide #bebebe pass under a narrower #2e2e2e one, so the light
+    edge shows on a dark bar and the dark core on a light one.  Both are the
+    colours a symbolic icon may use, so a host that DOES recolour still
+    works.  Measured: 6.24-7.62 contrast with 23-33% readable ink as drawn,
+    and 12.1-14.2 with 49-51% recoloured.
+  * tools/test_tray_visibility.py now measures the icon twice -- exactly as
+    the file draws it, and recoloured the way a host that does would -- and
+    requires both a contrast of 3:1 and a minimum share of the box actually
+    reaching it.  A single bright pixel is not a visible icon.  It fails on
+    the 1.0.13 drawing: 1.04 contrast, 0% readable ink on the dark bar.
+
+ -- tscsam <pdanet-linux@localhost>  Thu, 11 Dec 2026 20:00:00 +0330
+
 pdanet-linux (1.0.13) unstable; urgency=medium
 
   * The tray icon is now visible on a dark panel as well as a light one.

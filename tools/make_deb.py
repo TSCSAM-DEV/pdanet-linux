@@ -572,7 +572,7 @@ def verify_archive(deb: Path) -> None:
         if not (root / "usr/share/icons/hicolor/scalable/status"
                 / "pdanet-tray-symbolic.svg").is_file():
             raise SystemExit("the archive does not ship the tray icon")
-        say("  tray icon is SVG-only (recolourable by the theme)")
+        say("  tray icon is one SVG, two symbolic colours (readable either way)")
 
         launcher = root / LIBDIR / "pdanet"
         proc = subprocess.run(

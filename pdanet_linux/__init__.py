@@ -18,6 +18,6 @@ Layout:
     pdanet_linux.ui.tray           - status icon
 """
 
-__version__ = "1.0.13"
+__version__ = "1.0.14"
 __app_id__ = "io.github.pdanet_linux"
 __app_name__ = "PdaNet"
