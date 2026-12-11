@@ -63,6 +63,14 @@ class AboutWindow(Adw.Window):
         self.set_default_size(420, 0)
         self.set_resizable(False)
         self.set_modal(True)
+        # Close must *hide*, never destroy.  ``window.py`` keeps this window
+        # and shows the same one again; without this the first close destroys
+        # it and the next ``present()`` is a no-op on a dead object.  Measured
+        # on GTK 4.14 with the window kept: the first close hid it, the
+        # second close left it visible, and GTK warned "A window is shown
+        # after it has been destroyed".  With this set, three open/close
+        # cycles in a row each hid it and each re-presented it.
+        self.set_hide_on_close(True)
         if parent is not None:
             self.set_transient_for(parent)
 

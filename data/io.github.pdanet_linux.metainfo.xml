@@ -37,6 +37,19 @@
     <binary>pdanet</binary>
   </provides>
   <releases>
+    <release version="1.0.12" date="2026-12-11">
+      <description>
+        <p>
+          Fixed two things in the window. Choosing About from the menu now
+          closes the menu: it is a plain popover of buttons, and GTK only
+          dismisses one by itself when a menu item activates, so the menu used
+          to hang over the window. And the About window can now be closed and
+          opened again: a plain close destroys a window in GTK 4, so after the
+          first close the next attempt to show it did nothing and its close
+          button did nothing either. It now hides instead of being destroyed.
+        </p>
+      </description>
+    </release>
     <release version="1.0.11" date="2026-12-11">
       <description>
         <p>

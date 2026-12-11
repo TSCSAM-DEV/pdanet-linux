@@ -1,3 +1,23 @@
+pdanet-linux (1.0.12) unstable; urgency=medium
+
+  * The main menu now closes when About is chosen from it.  The menu is a
+    plain popover full of Gtk.Buttons, and GTK only dismisses a popover by
+    itself when a menu item activates; a button's click does not.  Only the
+    Exit item popped the menu down, and it did so by hand.  About does the
+    same now, so the menu no longer hangs over the window.
+  * The About window can be closed and opened again.  It is built once and
+    kept, but a plain close() destroys a window in GTK 4, so the next
+    present() acted on a dead object: GTK warned "A window is shown after it
+    has been destroyed", the window did not appear, and the close button of
+    that never-shown window did nothing.  Measured on GTK 4.14: the first
+    close hid it, the second left it visible.  It now hides instead of being
+    destroyed (set_hide_on_close), so every open and close works.
+  * A test drives the real widgets for both: it opens the menu, clicks About,
+    requires the menu to be gone, then opens and closes the About window
+    three times.  Both of its checks fail on the previous code.
+
+ -- tscsam <pdanet-linux@localhost>  Thu, 11 Dec 2026 15:00:00 +0330
+
 pdanet-linux (1.0.11) unstable; urgency=high
 
   * A download could be cut short in silence.  The relay put the client's

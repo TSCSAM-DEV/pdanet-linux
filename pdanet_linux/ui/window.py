@@ -74,7 +74,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         about_item = Gtk.Button(label="About PdaNet for Linux")
         about_item.add_css_class("flat")
-        about_item.connect("clicked", lambda *_: self._show_about())
+        about_item.connect("clicked", lambda *_: self._on_about_clicked())
         menu_box.append(about_item)
 
         # A separator, so Exit reads as the end of the menu rather than as
@@ -451,6 +451,20 @@ class MainWindow(Adw.ApplicationWindow):
         """
         self.menu_button.popdown()
         self.get_application().activate_action("quit", None)
+
+    def _on_about_clicked(self) -> None:
+        """Open About, and dismiss the menu it was chosen from.
+
+        The menu is a plain ``Gtk.Popover`` full of ``Gtk.Button``s, not of
+        ``Gtk.ModelButton``s, so GTK does not close it when one is clicked --
+        only the Exit item did, because it pops down by hand.  The result was
+        a menu left hanging over the window after About had opened, which the
+        user reported.  The popdown comes first, as it does for Exit: a
+        window presented while the popover is still up would take the focus
+        and leave the popover to close on a later, unpredictable turn.
+        """
+        self.menu_button.popdown()
+        self._show_about()
 
     def _show_about(self) -> None:
         """Open the About window.
