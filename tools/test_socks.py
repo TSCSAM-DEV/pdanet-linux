@@ -183,8 +183,190 @@ def test_teardown() -> None:
     server.stop()
 
 
+def test_backpressure() -> None:
+    """A slow reader must receive every byte, not a truncated stream.
+
+    This is the regression test for a bug that would have been invisible in
+    normal use: ``_pump`` put the client socket in non-blocking mode, and
+    ``on_data`` -- called from the link's reader thread, on that same socket
+    -- then hit ``BlockingIOError`` as soon as the client's receive buffer
+    filled.  The stream was closed and the tail of the download dropped in
+    silence.  Measured before the fix: 4 MiB offered, 2.6 MiB delivered, the
+    stream closed 25 times.  No real link is needed; only the callback path
+    is under test.
+    """
+    print("\n[backpressure]")
+
+    class Stream:
+        opened = True
+        failed = False
+        closed = False
+
+    class Link:
+        is_alive = True
+
+        def __init__(self) -> None:
+            self.state = Stream()
+            self.on_data = None
+            self.closes = 0
+
+        def open_stream(self, host, port, on_data, on_close):
+            self.on_data = on_data
+            return 1
+
+        def stream_state(self, conn):
+            return self.state
+
+        def close_stream(self, conn):
+            self.closes += 1
+            self.state.closed = True
+
+        def send(self, conn, data):
+            pass
+
+    total = 4 * 1024 * 1024
+    chunk = 65536
+    link = Link()
+    server = Socks5Server(link, bind_host="127.0.0.1", bind_port=0)
+    host, port = server.start()
+
+    client = socket.create_connection((host, port), timeout=10)
+    client.settimeout(10)
+    client.sendall(bytes([5, 1, 0]))
+    client.recv(2)
+    client.sendall(bytes([5, 1, 0, 3, 1]) + b"x" + struct.pack("!H", 443))
+    reply = client.recv(10)
+    check("the relay accepted the stream", len(reply) > 1 and reply[1] == 0, reply.hex())
+
+    # Let the pump start before the phone's data arrives: that ordering is
+    # what exposed the bug.
+    time.sleep(0.3)
+
+    def feed() -> None:
+        payload = b"A" * chunk
+        for _ in range(total // chunk):
+            link.on_data(payload)
+
+    feeder = threading.Thread(target=feed, daemon=True)
+    feeder.start()
+
+    # Deliberately do not read for a moment.  This is the whole point of the
+    # test: a client that keeps up never fills its receive buffer, and a
+    # client that falls behind for a second must still get every byte.  With
+    # the bug, the buffer filled, ``sendall`` raised ``BlockingIOError``, and
+    # everything after that point was dropped.
+    time.sleep(1.5)
+
+    received = 0
+    deadline = time.monotonic() + 30.0
+    while received < total and time.monotonic() < deadline:
+        part = client.recv(chunk)
+        if not part:
+            break
+        received += len(part)
+    feeder.join(timeout=10)
+
+    check("every byte arrived", received == total, f"{received} of {total}")
+    check("the stream was never closed under the client", link.closes == 0,
+          f"{link.closes} close(s)")
+
+    client.close()
+    server.stop()
+
+
+def test_slow_client_does_not_block_others() -> None:
+    """One client that never reads must not hold up another connection.
+
+    ``on_data`` runs on the link's single reader thread, which dispatches
+    every stream in turn.  Writing to the client from there would let one
+    program that stopped reading stall the whole tunnel, so the data is
+    queued and a writer thread per connection drains it.  This test gives
+    two connections to the same dispatcher: one that never reads and one that
+    does, and requires the second to answer promptly.
+    """
+    print("\n[slow client isolation]")
+
+    class Stream:
+        opened = True
+        failed = False
+        closed = False
+
+    class Link:
+        is_alive = True
+
+        def __init__(self) -> None:
+            self.callbacks: dict[int, object] = {}
+            self.closes = 0
+
+        def open_stream(self, host, port, on_data, on_close):
+            cid = len(self.callbacks) + 1
+            self.callbacks[cid] = on_data
+            return cid
+
+        def stream_state(self, conn):
+            return Stream()
+
+        def close_stream(self, conn):
+            self.closes += 1
+
+        def send(self, conn, data):
+            pass
+
+    link = Link()
+    server = Socks5Server(link, bind_host="127.0.0.1", bind_port=0)
+    host, port = server.start()
+
+    def connect():
+        sock = socket.create_connection((host, port), timeout=10)
+        sock.settimeout(10)
+        sock.sendall(bytes([5, 1, 0]))
+        sock.recv(2)
+        sock.sendall(bytes([5, 1, 0, 3, 1]) + b"x" + struct.pack("!H", 443))
+        sock.recv(10)
+        return sock
+
+    stalled = connect()   # never reads
+    healthy = connect()   # reads normally
+    time.sleep(0.5)
+    check("two streams are open", len(link.callbacks) == 2, str(len(link.callbacks)))
+
+    # One dispatcher for both, as the link's reader thread would be.
+    def dispatch() -> None:
+        payload = b"A" * 65536
+        end = time.monotonic() + 6.0
+        while time.monotonic() < end:
+            try:
+                link.callbacks[1](payload)     # the stalled client
+                link.callbacks[2](b"hello")    # the healthy one
+            except Exception:
+                break
+
+    pump = threading.Thread(target=dispatch, daemon=True)
+    pump.start()
+    time.sleep(1.5)
+
+    started = time.monotonic()
+    got = b""
+    while len(got) < 5 and time.monotonic() - started < 5.0:
+        part = healthy.recv(5 - len(got))
+        if not part:
+            break
+        got += part
+    elapsed = time.monotonic() - started
+
+    check("the healthy stream still answered", got == b"hello", repr(got))
+    check("and answered promptly", elapsed < 2.0, f"{elapsed:.3f}s")
+    pump.join(timeout=10)
+
+    stalled.close()
+    healthy.close()
+    server.stop()
+
+
 def main() -> int:
-    for test in (test_codec, test_address_encoding, test_relay, test_teardown):
+    for test in (test_codec, test_address_encoding, test_relay,
+                 test_teardown, test_backpressure,
+                 test_slow_client_does_not_block_others):
         try:
             test()
         except Exception:

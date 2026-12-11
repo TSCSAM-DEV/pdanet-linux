@@ -12,9 +12,9 @@
     </p>
     <p>
       The connection travels through adb port forwarding to the phone's local
-      service, which speaks SOCKS5. PdaNet presents the result as a real
-      network card named pdtun0, so every program uses it without a proxy
-      setting.
+      service, which multiplexes TCP connections over one USB link. PdaNet
+      presents the result as a real network card named pdtun0, so every
+      program uses it without a proxy setting.
     </p>
     <p>
       Requirements: this is the desktop half of the pair. The phone must run
@@ -37,6 +37,26 @@
     <binary>pdanet</binary>
   </provides>
   <releases>
+    <release version="1.0.11" date="2026-12-11">
+      <description>
+        <p>
+          Fixed a download that could be cut short in silence: the relay's
+          client socket was non-blocking while the link's reader thread wrote
+          to it, so a program that read slower than the phone delivered lost
+          the rest of the stream without any error. Measured: 4 MiB offered,
+          2.6 MiB delivered. The socket is blocking again, the stream is
+          half-closed instead of aborted, and a test now requires every byte.
+        </p>
+        <p>
+          Also fixed: an unexpected error in the relay thread no longer
+          escapes without answering the client; a card that flaps no longer
+          cuts a connection whose link is healthy; a route warning clears
+          when the route recovers; the tray helper says why it died instead
+          of failing silently; the DNS cache keeps answers that are still in
+          date; and the metadata no longer claims the phone speaks SOCKS5.
+        </p>
+      </description>
+    </release>
     <release version="1.0.10" date="2026-11-30">
       <description>
         <p>

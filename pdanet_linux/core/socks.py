@@ -17,6 +17,8 @@ this file is that the relay no longer needs a second SOCKS hop, because
 from __future__ import annotations
 
 import ipaddress
+import queue
+import select
 import selectors
 import socket
 import struct
@@ -82,6 +84,40 @@ def _recv_exact(sock: socket.socket, count: int) -> bytes:
         chunks.append(chunk)
         remaining -= len(chunk)
     return b"".join(chunks)
+
+
+def _send_all(sock: socket.socket, data: bytes, timeout: float = 120.0) -> bool:
+    """Write every byte of ``data``, waiting while the peer is behind.
+
+    On a non-blocking socket ``sendall`` gives up at the first full buffer,
+    which is how a download used to lose its tail.  This waits for
+    writability instead, but only up to ``timeout``: it runs on the link's
+    reader thread, so a client that stops reading altogether must not be able
+    to hold up every other connection for ever.  Returns ``False`` when the
+    deadline passed with bytes still unwritten, or when the peer closed.
+    """
+    view = memoryview(data)
+    deadline = time.monotonic() + timeout
+    while view:
+        try:
+            sent = sock.send(view)
+        except (BlockingIOError, InterruptedError):
+            sent = 0
+        except OSError:
+            return False
+        if sent:
+            view = view[sent:]
+            continue
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        try:
+            _, writable, _ = select.select([], [sock], [], min(remaining, 1.0))
+        except (OSError, ValueError):
+            return False
+        if not writable:
+            continue
+    return True
 
 
 def encode_address(host: str, port: int) -> bytes:
@@ -321,26 +357,70 @@ class Socks5Server:
 
             ready = threading.Event()
             failed = False
+            #: Bytes from the phone waiting to be written to the client.
+            #: ``on_data`` runs on the link's single reader thread, which
+            #: dispatches every stream in turn; writing to the client from
+            #: there would let one program that stops reading hold up every
+            #: other connection.  So the phone's data is queued here and one
+            #: writer thread per connection drains it at whatever pace that
+            #: client can take.
+            outbox: queue.Queue[bytes | None] = queue.Queue(maxsize=64)
 
             def on_data(chunk: bytes) -> None:
                 try:
-                    client.sendall(chunk)
-                except OSError:
+                    outbox.put(bytes(chunk), timeout=60.0)
+                except queue.Full:
+                    # The client has not taken a byte for a minute.  Drop the
+                    # stream rather than buffer without limit.
                     if conn is not None:
                         self.link.close_stream(conn)
+
+            def writer() -> None:
+                while True:
+                    chunk = outbox.get()
+                    if chunk is None:
+                        # Everything the phone sent has been written.  Only
+                        # now is it safe to close our half: doing it earlier
+                        # -- which is what happened when ``on_close`` shut the
+                        # socket itself -- threw away whatever was still in
+                        # the queue, and the client saw a short body.
+                        try:
+                            client.shutdown(socket.SHUT_WR)
+                        except OSError:
+                            pass
+                        break
+                    if not _send_all(client, chunk, timeout=120.0):
+                        if conn is not None:
+                            self.link.close_stream(conn)
+                        break
 
             def on_close(abnormal: bool) -> None:
                 nonlocal failed
                 failed = abnormal
                 ready.set()
+                # Hand the end of the stream to the writer instead of acting
+                # on it here: it has to drain what the phone already sent
+                # before the client may see end-of-file, and this callback
+                # runs on the link's reader thread, where waiting is not
+                # allowed.
                 try:
-                    client.shutdown(socket.SHUT_RDWR)
-                except OSError:
+                    outbox.put_nowait(None)
+                except queue.Full:
                     pass
 
             conn = self.link.open_stream(host, port, on_data, on_close)
             with self._lock:
                 self.stats.connections += 1
+
+            # The handshake is over.  From here the link's reader thread may
+            # call ``on_data`` at any moment, and the socket's mode and
+            # timeout are shared by every thread that touches it, so they are
+            # set once, here, before the writer starts: non-blocking (so
+            # ``_send_all`` can bound its wait with ``select`` instead of
+            # blocking for ever) and with no timeout (the 30-second one above
+            # was for the handshake, and would otherwise fail a write on a
+            # program that was merely slow).
+            client.setblocking(False)
 
             # The phone confirms the connect asynchronously; the SOCKS client
             # is not allowed to see a success reply until it has.
@@ -354,11 +434,18 @@ class Socks5Server:
                     self.stats.failures += 1
                 return
 
+            # The reply goes out *before* the writer starts.  The phone may
+            # start delivering at any moment after the open, and the client
+            # must see the SOCKS reply first: a payload byte written earlier
+            # would sit where the reply's header belongs, and the client
+            # would fail its handshake on a stream that was working.
             client.sendall(
                 bytes([SOCKS_VERSION, REP_SUCCESS, 0x00])
                 + encode_address("0.0.0.0", 0)
             )
-            client.settimeout(None)
+            threading.Thread(
+                target=writer, name="socks5-writer", daemon=True
+            ).start()
             self._pump(client, conn)
         except (SocksError, LinkError, OSError) as exc:
             # ``LinkError`` is here because of the terminal, not tidiness: a
@@ -372,6 +459,17 @@ class Socks5Server:
                 client,
                 REP_HOST_UNREACHABLE if isinstance(exc, LinkError) else REP_GENERAL_FAILURE,
             )
+            with self._lock:
+                self.stats.failures += 1
+        except Exception:
+            # A last resort, for the same reason as ``LinkError`` above: any
+            # exception that escapes this thread leaves the client with no
+            # reply at all and prints a traceback over the user's terminal.
+            # ``open_stream`` is reached from the link, the resolver and the
+            # protocol codec, so the set of things it can raise is not this
+            # module's to enumerate.  A counted, answered failure is always
+            # better than an escaped one.
+            self._send_failure(client, REP_GENERAL_FAILURE)
             with self._lock:
                 self.stats.failures += 1
         finally:
@@ -429,8 +527,17 @@ class Socks5Server:
             pass
 
     def _pump(self, client: socket.socket, conn: int) -> None:
-        """Forward the client's bytes into the link until it closes."""
-        client.setblocking(False)
+        """Forward the client's bytes into the link until it closes.
+
+        The socket is non-blocking, set once before the writer thread starts,
+        and the selector decides when there is something to read; reads are
+        always guarded by the selector, so the non-blocking mode never turns
+        a real wait into an error.  The *writes* are what needed care:
+        ``on_data`` queues the phone's data and a writer thread per
+        connection sends it through :func:`_send_all`, which waits for
+        writability with a deadline instead of giving up at the first full
+        buffer the way a plain ``sendall`` did.
+        """
         selector = selectors.DefaultSelector()
         try:
             selector.register(client, selectors.EVENT_READ, data=client)
@@ -449,7 +556,7 @@ class Socks5Server:
                     return
                 try:
                     self.link.send(conn, data)
-                except LinkError:
+                except (LinkError, OSError):
                     return
                 with self._lock:
                     self.stats.bytes_up += len(data)

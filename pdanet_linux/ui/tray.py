@@ -52,6 +52,10 @@ class TrayIcon:
         self._process: subprocess.Popen | None = None
         self._watcher = 0
         self._signal_subscription = 0
+        #: The helper's stderr, kept so a helper that dies can say why.  Set
+        #: here as well as in ``_start_helper`` because ``available`` may be
+        #: asked before that method has had a chance to open it.
+        self._helper_error: tempfile.TemporaryFile | None = None
         #: What the helper last reported.  None until it has reported.
         self._up: bool | None = None
         #: Why there is no helper, in plain words, when there is none.
@@ -179,6 +183,48 @@ class TrayIcon:
         """A helper process was started and has not exited."""
         return self._process is not None and self._process.poll() is None
 
+    def _read_helper_error(self) -> str:
+        """Whatever the helper wrote to stderr, for ``problem``.
+
+        The file is kept while the helper lives, so this is only read once
+        the process has ended -- a running helper's stderr is still open and
+        reading it would race the writes.  It is a diagnostic, not a
+        contract: anything unreadable is reported as nothing.
+        """
+        handle = getattr(self, "_helper_error", None)
+        if handle is None:
+            return ""
+        try:
+            handle.seek(0)
+            text = handle.read()
+        except (OSError, ValueError):
+            return ""
+        if isinstance(text, bytes):
+            text = text.decode("utf-8", "replace")
+        return text.strip()
+
+    def _helper_has_died(self) -> bool:
+        """True when the helper process ended, and record why.
+
+        A helper that cannot import its GTK3 libraries exits within a second
+        of being started, and nothing used to notice: the icon simply never
+        appeared, ``problem`` stayed empty, and the only copy of the reason
+        was an unread temporary file.  The close button then fell back to
+        quitting, which is correct, but the user was never told why there was
+        no tray.
+        """
+        if self._process is None:
+            return True
+        if self._process.poll() is None:
+            return False
+        if not self.problem:
+            detail = self._read_helper_error()
+            self.problem = (
+                f"the tray helper exited (code {self._process.returncode})"
+                + (f": {detail.splitlines()[-1]}" if detail else "")
+            )
+        return True
+
     @property
     def available(self) -> bool:
         """There is an icon on a tray, so hiding the window is safe.
@@ -188,7 +234,12 @@ class TrayIcon:
         this first.  It is the helper's report, nothing else: the earlier
         design trusted a library's ``connected`` property, which read True on
         a desktop where no icon was ever shown.
+
+        A helper that has died is never available, whatever it reported
+        before it went: its last word cannot be trusted once it is gone.
         """
+        if self._helper_has_died():
+            return False
         return self._up is True
 
     def set_status(self, connected: bool, tooltip: str = "") -> None:

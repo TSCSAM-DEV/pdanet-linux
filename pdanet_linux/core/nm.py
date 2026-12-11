@@ -18,8 +18,9 @@ Two ordering rules keep the desktop online while all this happens:
 * The connection is activated with **no default route and no DNS**.  A default
   route pointing at a TUN device that nobody is reading from blackholes every
   packet, and a ``~.`` DNS domain would take name resolution down with it.
-  Address-only is inert: the interface sits on 198.19.0.0/24, which no real
-  destination uses.
+  Address-only is inert: the interface sits on 192.0.2.1/24 (TEST-NET-1,
+  RFC 5737), which no real destination uses and which stays clear of both the
+  mapped-DNS range and the fake-IP pools.
 * Routes and DNS are applied only after the tunnel process is confirmed alive,
   through ``nmcli device reapply``, which updates the live device without
   recreating it -- so the descriptor we already hold stays valid.

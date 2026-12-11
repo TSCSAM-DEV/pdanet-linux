@@ -565,7 +565,11 @@ class ConnectionManager:
 
             if card_failures >= 3:
                 # The card is gone; the link probe says nothing about that.
-                failures = max(failures, 3)
+                # ``card_problem`` alone drives the verdict below.  This used
+                # to force ``failures`` to 3 as well, which cut a connection
+                # whose link was still perfectly healthy the moment the card
+                # flapped -- the card and the link are separate things and
+                # each has its own three-strike count for that reason.
                 healthy = False
             else:
                 healthy = self.tunnel.health_check()
@@ -588,8 +592,16 @@ class ConnectionManager:
             if healthy and nic is not None:
                 conflict = nic.route_conflict()
                 if conflict is None:
-                    # Clear the warning only if it was ours to begin with.
-                    if self._status.error in (ROUTE_WARNING, self._route_text):
+                    # Clear the warning only if it was ours to begin with: a
+                    # failure reported by the connect path must not be wiped
+                    # by a healthy monitor pass.  ``_route_text`` is the text
+                    # this monitor last published, so comparing against it
+                    # (and against ``None``, the state before any conflict)
+                    # keeps the check honest as the text changes.
+                    if self._status.error is not None and (
+                        self._status.error == ROUTE_WARNING
+                        or self._status.error == self._route_text
+                    ):
                         changes["error"] = None
                         changes["message"] = "Connected"
                         self._route_text = None
@@ -601,12 +613,12 @@ class ConnectionManager:
             if changes:
                 self._publish(**changes)
 
-            if failures >= 3:
+            if card_problem is not None:
                 report.log("monitor", pass_no=passes, verdict="disconnect",
                            why=("tunnel-not-running" if nic is not None and not nic.is_running
-                                else "card-missing" if nic is not None and not nic.interface_exists()
-                                else "health-failed"),
-                           card_failures=card_failures, failures=failures, state=self._describe())
+                                else "card-missing"),
+                           card_failures=card_failures, failures=failures,
+                           state=self._describe())
                 self._stop_monitor.set()
                 self._cleanup()
                 self._publish(
@@ -614,7 +626,22 @@ class ConnectionManager:
                     info=None,
                     nic=None,
                     message="Connection lost",
-                    error=card_problem or (
+                    error=card_problem,
+                )
+                return
+
+            if failures >= 3:
+                report.log("monitor", pass_no=passes, verdict="disconnect",
+                           why="health-failed", card_failures=card_failures,
+                           failures=failures, state=self._describe())
+                self._stop_monitor.set()
+                self._cleanup()
+                self._publish(
+                    state=State.ERROR,
+                    info=None,
+                    nic=None,
+                    message="Connection lost",
+                    error=(
                         "The USB connection dropped or the phone stopped "
                         "responding. Reconnect the cable and try again."
                     ),

@@ -942,11 +942,12 @@ def route_device(destination: str) -> str | None:
     installed, ``ip route get 1.1.1.1`` returned the VPN device even when the
     main table held ``default dev card metric 0``.
 
-    This is why the card installs the /1 pair instead of a default route --
-    prefix length 1 is not suppressed -- and why this function exists to verify
-    the result rather than trusting the table.  ``ip route get`` evaluates the
-    same rules the packet will, including the caller's uid, so it reports the
-    real answer for this process.
+    This is why the card installs the four ``/2`` quarters instead of a
+    default route -- prefix length 0 is what the suppression rule hides, and a
+    /2 is longer than either half of a def1 pair -- and why this function
+    exists to verify the result rather than trusting the table.  ``ip route
+    get`` evaluates the same rules the packet will, including the caller's
+    uid, so it reports the real answer for this process.
     """
     try:
         proc = subprocess.run(

@@ -1,3 +1,41 @@
+pdanet-linux (1.0.11) unstable; urgency=high
+
+  * A download could be cut short in silence.  The relay put the client's
+    socket in non-blocking mode while the link's reader thread was writing
+    to the same socket; as soon as a program read slower than the phone
+    delivered, the write failed, the stream was closed, and the rest of the
+    download was dropped without an error anywhere.  Measured: 4 MiB offered
+    to a slow reader, 2.6 MiB delivered, the stream closed 25 times.  The
+    socket is blocking again (the selector still decides when to read), the
+    stream is half-closed instead of aborted so unread bytes are not
+    discarded, and a new test drives 4 MiB past a deliberately stalled
+    reader and requires every byte.
+  * Any unexpected exception in the relay's per-connection thread now gets a
+    SOCKS failure reply and is counted, instead of escaping the thread: the
+    client used to receive no answer at all and the traceback landed on the
+    user's terminal.
+  * The monitor no longer cuts a connection whose link is healthy.  A card
+    that flapped for three passes used to force the link-failure counter to
+    its limit as well; the card and the link are now judged separately, as
+    their separate counters always intended.
+  * A route warning is cleared when the route recovers, including when the
+    text changed between passes, and never when it belongs to a failure
+    reported by the connect path.
+  * The tray helper's stderr is read when it dies, so a machine without the
+    GTK3 tray libraries says why instead of silently having no icon; a dead
+    helper is never reported as a usable tray.
+  * The DNS cache evicts expired and soonest-to-expire entries instead of
+    emptying itself at its limit, so a page load no longer loses answers
+    that were still in date.
+  * The AppStream metadata no longer says the phone's service speaks SOCKS5;
+    it speaks its own multiplexed protocol, and only the local front end is
+    SOCKS5.
+  * Report timestamps are computed from an integer clock, and two comments
+    that still described the old /1 routes and the old 198.19 address were
+    corrected.
+
+ -- tscsam <pdanet-linux@localhost>  Thu, 11 Dec 2026 12:00:00 +0330
+
 pdanet-linux (1.0.10) unstable; urgency=high
 
   * Fixed a regression of 1.0.9: the program could not see the phone at

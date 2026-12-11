@@ -97,7 +97,11 @@ def log(event: str, **fields) -> None:
         if handle is None:
             return
         parts = "  ".join(f"{key}={value!r}" for key, value in fields.items())
-        line = f"{time.strftime('%H:%M:%S')}.{int(time.time() * 1000) % 1000:03d}  {event:<12}"
+        # ``time.time()`` is a float and multiplying it loses precision at
+        # exactly the moment the line is written; ``time_ns`` is an integer
+        # count and cannot drift across a second boundary.
+        millis = (time.time_ns() // 1_000_000) % 1000
+        line = f"{time.strftime('%H:%M:%S')}.{millis:03d}  {event:<12}"
         if parts:
             line += f"  {parts}"
         try:

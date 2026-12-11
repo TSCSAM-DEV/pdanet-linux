@@ -210,9 +210,7 @@ class TunnelResolver:
                 failures.append(f"{server}: {exc}")
                 continue
             with self._lock:
-                if len(self._cache) >= _MAX_CACHE:
-                    self._cache.clear()
-                self._cache[name] = (address, now + self.ttl)
+                self._cache_put(name, address, now + self.ttl)
             return address
 
         raise DnsError(
@@ -226,6 +224,32 @@ class TunnelResolver:
                 self._cache.clear()
             else:
                 self._cache.pop(name, None)
+
+    def _cache_put(self, name: str, address: str, expires: float) -> None:
+        """Store one answer, evicting only what is cheapest to lose.
+
+        The cache used to be emptied wholesale once it reached ``_MAX_CACHE``,
+        which on a page load asking for dozens of names threw away every
+        answer still in date -- including the ones the next request would ask
+        for again.  Evicting the *expired* entries first and then the oldest
+        keeps the hot set.  Called with the lock held.
+        """
+        if len(self._cache) < _MAX_CACHE:
+            self._cache[name] = (address, expires)
+            return
+        now = time.monotonic()
+        expired = [key for key, (_addr, deadline) in self._cache.items()
+                   if deadline <= now]
+        if expired:
+            for key in expired:
+                self._cache.pop(key, None)
+            self._cache[name] = (address, expires)
+            return
+        # Nothing has expired, so drop the entry that expires soonest: it is
+        # the one whose answer is closest to being asked for again anyway.
+        oldest = min(self._cache, key=lambda key: self._cache[key][1])
+        self._cache.pop(oldest, None)
+        self._cache[name] = (address, expires)
 
     # -- one query --------------------------------------------------------
 
