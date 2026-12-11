@@ -1,9 +1,15 @@
 # PdaNet for Linux
 
-**Use your Android phone's internet connection on your Linux desktop, over the
-USB cable.** PdaNet for Linux is a free, open-source desktop client for
-[PdaNet+](https://pdanet.co/). It shows up as a real network card, so every
-program on the computer uses it with no proxy setting and no configuration.
+**Share your Android phone's VPN connection with your Linux desktop, over the
+USB cable.** Sharing plain internet is something phones already do on their
+own; the point of this program is different. If a VPN is running on the phone,
+that VPN connection is what reaches the computer — so the phone's VPN works on
+the desktop too, with no VPN installed or configured on the computer.
+
+PdaNet for Linux is a free, open-source desktop client for PdaNet+. The official
+PdaNet has no Linux client at all; this program fills that gap. The connection
+shows up as a real network card, so every program on the computer uses it with
+no proxy setting and no configuration.
 
 [فارسی](README.fa.md) · [How it works (technical)](docs/TECHNICAL.md)
 
@@ -33,7 +39,7 @@ program on the computer uses it with no proxy setting and no configuration.
 |---|---|
 | Computer | Ubuntu 22.04 or later (64-bit). Other distributions with GTK 4.6+ work too. |
 | Phone | Android with the **PdaNet+** app installed, USB debugging on |
-| Cable | USB, or the computer joined to the PdaNet+ hotspot |
+| Cable | USB only. Wi-Fi hotspot is not supported. |
 
 > **The phone app is separate.** PdaNet+ for Android is a separate product,
 > made by its own authors and distributed from [pdanet.co](https://pdanet.co/).
@@ -112,8 +118,8 @@ pdanet-ping example.com
 **Does it need USB debugging?**
 Yes. That is how the computer talks to the phone app.
 
-**Does it work over Wi-Fi?**
-Yes, if the computer joins the hotspot that PdaNet+ makes on the phone.
+**Does it work over Wi-Fi?** No. USB cable only; the PdaNet+ Wi-Fi hotspot is
+not supported.
 
 **Is it safe to close the window?**
 Yes. On a desktop with a tray, closing only hides it. Use **Exit** to stop.
