@@ -264,9 +264,15 @@ def tray_icon_checks() -> None:
               drawing.count("#") == 1, f"{drawing.count('#')} '#' in the SVG")
         check("the drawing is not a fixed-colour picture like the 1.0.6 one",
               "stroke=\"#2e2e2e\"" in drawing)
+    # The tray icon is one SVG and nothing else.  A raster copy at the same
+    # name wins the theme lookup at its own size and keeps its baked-in
+    # colour, which is exactly why the icon was invisible on a dark panel
+    # (measured: contrast 1.03).  The system's own symbolic icons are
+    # SVG-only for the same reason.
     for size in (16, 24, 32, 48):
         path = os.path.join(status, f"{size}x{size}", "status", f"{icon}.png")
-        check(f"the tray icon exists at {size}px in the hicolor layout", os.path.isfile(path), path)
+        check(f"there is no {size}px raster tray icon", not os.path.isfile(path),
+              f"{path} would win the lookup and cannot follow the theme")
     check("no private icon theme is left over", not os.path.isdir(os.path.join(ROOT, "data", "icons", "tray")))
     check("the old, non-symbolic icon is gone",
           not os.path.isfile(os.path.join(ROOT, "data", "icons", "pdanet-tray.png")),
@@ -431,11 +437,15 @@ def package_checks() -> None:
           "tray_helper.py" in files and "tray_protocol.py" in files)
     check("the built .deb ships the About window", "ui/about.py" in files)
     check("the built .deb ships the GitHub avatar", "link-github.png" in files)
-    for size in (16, 24, 32, 48):
-        check(f"the built .deb installs the tray icon at {size}px into hicolor/status",
-              f"./usr/share/icons/hicolor/{size}x{size}/status/pdanet-tray-symbolic.png" in files)
     check("the built .deb installs the scalable symbolic drawing",
           "./usr/share/icons/hicolor/scalable/status/pdanet-tray-symbolic.svg" in files)
+    # A symbolic icon is recoloured by the shell, and only an SVG can be.  A
+    # raster copy at the same name wins the theme lookup at its own size and
+    # keeps its baked colour -- measured on a dark panel, #2e2e2e on #2b2b2b
+    # is a contrast of 1.03, i.e. invisible.  So the package ships none.
+    check("the built .deb carries no raster tray icon",
+          "pdanet-tray-symbolic.png" not in files,
+          "a PNG cannot follow the theme, and it wins the lookup")
     check("the built .deb no longer carries the non-symbolic icon",
           "status/pdanet-tray.png" not in files,
           "it would be found first, and it does not follow the theme")

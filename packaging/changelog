@@ -1,3 +1,26 @@
+pdanet-linux (1.0.13) unstable; urgency=medium
+
+  * The tray icon is now visible on a dark panel as well as a light one.
+    The cause was the file format, not the drawing.  A symbolic icon is
+    recoloured by the shell when it draws it, and only an SVG can be
+    repainted; the package also shipped a PNG at the same name and size, and
+    a PNG wins the theme lookup.  The result was the #2e2e2e drawing
+    rendered as-is on a #2b2b2b panel: a measured contrast of 1.03, which is
+    invisible.  The package now ships the SVG alone, and the old PNGs are
+    removed by the upgrade and by install.sh.  Measured after the change,
+    with the drawing repainted as the shell repaints it: 5.75 to 12.2 on a
+    dark bar and 3.48 to 9.70 on a light one.
+  * tools/test_tray_visibility.py checks this the way the shell works.  It
+    asks an icon theme for the name, refuses a raster answer, repaints the
+    SVG with each panel's text colour, composites it on a dark bar and a
+    light one at 16, 24 and 32px, and requires WCAG contrast of at least
+    3:1 on both.  It fails on the previous package and on a drawing in the
+    bar's own colour.
+  * The build refuses to produce a package that ships a raster tray icon, so
+    the regression cannot come back unnoticed.
+
+ -- tscsam <pdanet-linux@localhost>  Thu, 11 Dec 2026 18:00:00 +0330
+
 pdanet-linux (1.0.12) unstable; urgency=medium
 
   * The main menu now closes when About is chosen from it.  The menu is a

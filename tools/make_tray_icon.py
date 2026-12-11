@@ -92,21 +92,43 @@ def main(argv: list[str]) -> int:
     hicolor = icons / "hicolor"
 
     # The drawing itself: one scalable file in the theme's status directory.
+    #
+    # **No PNG copies are written, and that is the whole point.**  A symbolic
+    # icon is recoloured by the shell at render time: GNOME Shell asks St for
+    # the icon *by name*, St resolves the name to a file, and only an SVG can
+    # be repainted in the panel's text colour.  A PNG at the same name wins
+    # the lookup at its own size -- measured with both present, 22, 24 and
+    # 48px resolved to the PNG while 16 and 32 resolved to the SVG -- and a
+    # PNG keeps whatever colour was baked into it.  That is why the tray icon
+    # was invisible on a dark panel: it was a #2e2e2e drawing on a #2b2b2b
+    # bar, a measured contrast of 1.03, and no amount of redrawing could fix
+    # it while a PNG was there to be picked first.
+    #
+    # The system's own symbolic icons are SVG-only for the same reason: of
+    # 1934 `*-symbolic.svg` files on this machine, not one has a
+    # `*-symbolic.png` beside it.
     scalable = hicolor / "scalable" / "status"
     scalable.mkdir(parents=True, exist_ok=True)
     (scalable / f"{NAME}.svg").write_text(MARK, encoding="utf-8")
     print(f"  {NAME}.svg")
 
-    # The same drawing at each fixed size, for a lookup that skips SVG.
+    # Remove the PNGs an earlier version wrote.  Left behind they would win
+    # the lookup again and bring the invisible icon back.
     for size in SIZES:
+        stale = hicolor / f"{size}x{size}" / "status" / f"{NAME}.png"
+        if stale.exists():
+            stale.unlink()
+            print(f"  removed {stale.relative_to(icons)} (a PNG cannot be recoloured)")
         folder = hicolor / f"{size}x{size}" / "status"
-        folder.mkdir(parents=True, exist_ok=True)
-        render(MARK, size, folder / f"{NAME}.png")
-        print(f"  {NAME}.png {size}px")
+        if folder.is_dir() and not any(folder.iterdir()):
+            folder.rmdir()
 
-    # One larger copy in data/icons for the installer that works without root.
-    render(MARK, 128, icons / f"{NAME}.png")
-    print(f"  {NAME}.png 128px (source, for the installer without root)")
+    # The flat copy in data/icons had the same problem: a PNG beside a
+    # hicolor/ folder is still found first for some lookups.
+    stale = icons / f"{NAME}.png"
+    if stale.exists():
+        stale.unlink()
+        print(f"  removed {stale.relative_to(icons)} (a PNG cannot be recoloured)")
 
     # The previous drawing, a plain PNG under the old name, must not linger:
     # the theme would keep finding it first.

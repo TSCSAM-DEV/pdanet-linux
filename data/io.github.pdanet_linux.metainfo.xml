@@ -37,6 +37,20 @@
     <binary>pdanet</binary>
   </provides>
   <releases>
+    <release version="1.0.13" date="2026-12-11">
+      <description>
+        <p>
+          The status icon is now visible on a dark panel as well as on a light
+          one. The cause was the file format rather than the drawing: a
+          symbolic icon is recoloured by the shell when it is drawn, and only
+          an SVG can be repainted, but a PNG shipped at the same name and size
+          won the theme lookup and kept its baked-in dark colour. Measured, it
+          was a contrast of 1.03 against a dark panel, which is invisible. The
+          package now ships the SVG alone, and a test repaints it the way the
+          shell does and requires readable contrast on both kinds of panel.
+        </p>
+      </description>
+    </release>
     <release version="1.0.12" date="2026-12-11">
       <description>
         <p>

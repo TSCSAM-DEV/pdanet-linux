@@ -239,16 +239,14 @@ def stage_tree(stage: Path) -> None:
     scalable.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(ICONS / "app.svg", scalable / "io.github.pdanet_linux.svg")
 
-    # The tray icon, at every size, into the theme's status directory.  It has
-    # to be in hicolor: the tray is handed the icon's *name*, and the session's
-    # theme reaches a name only through what hicolor holds.  Measured: the
-    # same file in a private theme folder handed to the tray was never found.
-    for png in sorted(ICONS.glob("hicolor/*/status/*.png")):
-        target = stage / "usr/share/icons" / png.relative_to(ICONS)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(png, target)
-    # The scalable drawing itself.  A symbolic icon is one SVG; the PNGs are
-    # only for a lookup that does not read SVG.
+    # The tray icon: one SVG, no PNG.  It has to be in hicolor, because the
+    # tray is handed the icon's *name* and the session's theme reaches a name
+    # only through what hicolor holds; and it has to be SVG-only, because a
+    # symbolic icon is recoloured by the shell at render time and only an SVG
+    # can be.  A PNG at the same name wins the lookup at its own size and
+    # keeps its baked colour -- measured on the desktop, the #2e2e2e drawing
+    # on a #2b2b2b panel had a contrast of 1.03, which is invisible.  The
+    # system's own symbolic icons are SVG-only for the same reason.
     for svg in sorted(ICONS.glob("hicolor/*/status/*.svg")):
         target = stage / "usr/share/icons" / svg.relative_to(ICONS)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -423,13 +421,13 @@ def check_host() -> None:
         ICONS / "link-youtube.png",
         ICONS / "link-github.png",
         ICONS / "link-website.png",
-        # The tray icon, in every size the package installs.  Without it the
-        # tray falls back to the system's generic globe.
+        # The tray icon.  One SVG, and deliberately no PNG beside it: a
+        # symbolic icon is recoloured by the shell, and only an SVG can be.
+        # A PNG at the same name wins the lookup at its own size and keeps
+        # its baked colour -- measured, the tray icon was #2e2e2e on a #2b2b2b
+        # panel, a contrast of 1.03, i.e. invisible.  See
+        # tools/make_tray_icon.py for the measurements.
         ICONS / "hicolor" / "scalable" / "status" / "pdanet-tray-symbolic.svg",
-        ICONS / "hicolor" / "16x16" / "status" / "pdanet-tray-symbolic.png",
-        ICONS / "hicolor" / "24x24" / "status" / "pdanet-tray-symbolic.png",
-        ICONS / "hicolor" / "32x32" / "status" / "pdanet-tray-symbolic.png",
-        ICONS / "hicolor" / "48x48" / "status" / "pdanet-tray-symbolic.png",
         DATA / "io.github.pdanet_linux.desktop",
         DATA / "io.github.pdanet_linux.metainfo.xml",
         DATA / "pdanet.1",
@@ -532,10 +530,6 @@ def verify_archive(deb: Path) -> None:
         "./usr/share/icons/hicolor/512x512/apps/io.github.pdanet_linux.png",
         "./usr/share/icons/hicolor/scalable/apps/io.github.pdanet_linux.svg",
         "./usr/share/icons/hicolor/scalable/status/pdanet-tray-symbolic.svg",
-        "./usr/share/icons/hicolor/16x16/status/pdanet-tray-symbolic.png",
-        "./usr/share/icons/hicolor/24x24/status/pdanet-tray-symbolic.png",
-        "./usr/share/icons/hicolor/32x32/status/pdanet-tray-symbolic.png",
-        "./usr/share/icons/hicolor/48x48/status/pdanet-tray-symbolic.png",
         "./usr/share/metainfo/io.github.pdanet_linux.metainfo.xml",
         "./usr/share/man/man1/pdanet.1.gz",
         "./usr/share/man/man1/pdanet-ping.1.gz",
@@ -565,6 +559,21 @@ def verify_archive(deb: Path) -> None:
         root = Path(tmp) / "root"
         run("dpkg-deb", "-x", str(deb), str(root))
         verify_document_links(root / DOCDIR)
+
+        # A PNG beside the symbolic SVG would silently take over the lookup
+        # and bring back an icon the panel cannot recolour.  This is checked
+        # in the archive itself, because that is what gets installed.
+        stray = sorted((root / "usr/share/icons").rglob("pdanet-tray*.png"))
+        if stray:
+            raise SystemExit(
+                "the archive ships a raster tray icon, which cannot follow the "
+                "theme: " + ", ".join(str(p.relative_to(root)) for p in stray)
+            )
+        if not (root / "usr/share/icons/hicolor/scalable/status"
+                / "pdanet-tray-symbolic.svg").is_file():
+            raise SystemExit("the archive does not ship the tray icon")
+        say("  tray icon is SVG-only (recolourable by the theme)")
+
         launcher = root / LIBDIR / "pdanet"
         proc = subprocess.run(
             [sys.executable, "-I", str(launcher), "--version"],

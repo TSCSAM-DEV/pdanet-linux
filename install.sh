@@ -83,29 +83,30 @@ fi
 # The tray icon goes into the theme's status directory, under its own name:
 # the tray asks the session's icon theme for it by name, and a theme looks in
 # hicolor/<size>/status.  It is copied as it is named, not renamed.
-while IFS= read -r png; do
-    size="$(basename "$(dirname "$(dirname "$png")")")"
-    mkdir -p "$ICONROOT/$size/status"
-    cp "$png" "$ICONROOT/$size/status/$(basename "$png")"
-    copied=$((copied + 1))
-done < <(find "$HERE/data/icons/hicolor" -path '*/status/*.png' 2>/dev/null)
-# The symbolic drawing itself, for the sizes a panel scales to itself.
+#
+# Only the SVG is installed.  A symbolic icon is recoloured by the shell when
+# it draws it, and only an SVG can be; a PNG at the same name wins the lookup
+# at its own size and keeps its baked-in colour.  That is exactly why the
+# icon was invisible on a dark panel (a #2e2e2e drawing on a #2b2b2b bar is a
+# contrast of 1.03), so no PNG is written for it at any size.
 while IFS= read -r svg; do
     rel="$(dirname "$(dirname "$svg")")"
     mkdir -p "$ICONROOT/$(basename "$rel")/status"
     cp "$svg" "$ICONROOT/$(basename "$rel")/status/$(basename "$svg")"
     copied=$((copied + 1))
 done < <(find "$HERE/data/icons/hicolor" -path '*/status/*.svg' 2>/dev/null)
-# The tray icon's drawing before 1.0.8 was a plain dark PNG under the name
-# pdanet-tray, and a theme finds an icon by the name of its file: left in
-# place it is found first, and the tray shows that one, in its own dark
-# colour, whatever the theme.  The package removes it on upgrade by itself
-# (dpkg takes away what the old version owned and the new one does not
-# ship); this installer has no dpkg, so it takes the old files away here.
+# Take away the drawings of earlier versions, and the rasters of 1.0.7 to
+# 1.0.12.  A theme finds an icon by the name of its file, so a leftover
+# pdanet-tray.png (1.0.6) or pdanet-tray-symbolic.png (1.0.7-1.0.12) is found
+# before the SVG and brings back an icon that cannot follow the theme.  The
+# package removes them on upgrade by itself (dpkg takes away what the old
+# version owned and the new one does not ship); this installer has no dpkg,
+# so it takes them away here.
 removed=0
 for size in 16x16 24x24 32x32 48x48 scalable; do
     for old in "$ICONROOT/$size/status/pdanet-tray.png" \
-               "$ICONROOT/$size/status/pdanet-tray.svg"; do
+               "$ICONROOT/$size/status/pdanet-tray.svg" \
+               "$ICONROOT/$size/status/pdanet-tray-symbolic.png"; do
         if [ -f "$old" ]; then
             rm -f "$old" && removed=$((removed + 1))
         fi
